@@ -1,0 +1,10 @@
+# Contient tes clés API et tokens Netatmo/Météo-France — ne JAMAIS committer
+config.json
+
+# Données personnelles (températures, historique...) — pas la place d'un repo public
+cache/
+
+# Fichiers Windows/éditeurs courants
+*.log
+.vscode/
+Thumbs.db

@@ -1,0 +1,12 @@
+{
+  "meteofrance_app_id": "",
+  "meteofrance_station_id": "69123002",
+  "netatmo_client_id": "",
+  "netatmo_client_secret": "",
+  "netatmo_redirect_uri": "http://localhost:8080/auth/netatmo/callback",
+  "netatmo_access_token": "",
+  "netatmo_refresh_token": "",
+  "netatmo_token_expires": 0,
+  "netatmo_device_id": "",
+  "netatmo_module_id": ""
+}

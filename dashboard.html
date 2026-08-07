@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Température — logement</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#161a20;
+    --panel:#1e232b;
+    --line:#2b323d;
+    --text:#e9e6dd;
+    --muted:#8b93a1;
+    --hot:#e0a34e;
+    --cold:#4fa8b0;
+    --rain:#6d7ea8;
+    --alert-hot:#d9614f;
+    --alert-cold:#5f8fd9;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,sans-serif;padding:0 0 3em 0}
+  header{padding:1.2em 2em 1em 2em;border-bottom:1px solid var(--line);display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:1em}
+  h1{font-family:"Consolas","Courier New",monospace;font-weight:600;font-size:1.3em;letter-spacing:0.02em;margin:0}
+  h1 small{color:var(--muted);font-weight:400;font-size:0.6em}
+  .status-bar{display:flex;gap:1.5em;font-size:0.8em;color:var(--muted);font-family:"Consolas","Courier New",monospace}
+  .status-bar b{color:var(--text)}
+  main{padding:1.5em 2em;max-width:1200px;margin:auto}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:1.2em 1.5em;margin-bottom:1.5em}
+  .panel h2{font-size:0.8em;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);margin:0 0 1em 0;font-weight:600}
+  .row{display:flex;gap:1em;flex-wrap:wrap;align-items:end}
+  label{display:block;font-size:0.8em;color:var(--muted);margin-bottom:0.3em}
+  input[type=text],input[type=password]{background:#11151b;border:1px solid var(--line);color:var(--text);padding:0.5em 0.7em;border-radius:6px;font-family:monospace;font-size:0.9em;min-width:280px}
+  button{background:var(--hot);border:none;color:#1b140a;font-weight:600;padding:0.55em 1.1em;border-radius:6px;cursor:pointer;font-size:0.9em}
+  button.secondary{background:transparent;border:1px solid var(--line);color:var(--text)}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--text);padding:0.4em 0.7em}
+  button.tab{background:transparent;border:1px solid var(--line);color:var(--muted);padding:0.5em 1em;border-radius:20px}
+  button.tab.active{background:var(--hot);color:#1b140a;border-color:var(--hot)}
+  button:hover{filter:brightness(1.08)}
+  button:disabled{opacity:0.5;cursor:default}
+  .chart-wrap{height:340px}
+  .legend-note{font-size:0.8em;color:var(--muted);margin-top:0.6em}
+  .dot-hot{color:var(--hot)}.dot-cold{color:var(--cold)}.dot-rain{color:var(--rain)}
+  .dot-alert-hot{color:var(--alert-hot)}.dot-alert-cold{color:var(--alert-cold)}
+  #msg{font-size:0.85em;color:var(--muted);min-height:1.2em}
+  .anomaly-list{font-size:0.85em;font-family:monospace;color:var(--text);max-height:220px;overflow:auto}
+  .anomaly-list div{padding:0.3em 0;border-bottom:1px solid var(--line)}
+  .period-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1em;margin-bottom:1em}
+  .period-nav{display:flex;align-items:center;gap:0.7em}
+  .period-label{font-family:"Consolas","Courier New",monospace;font-size:1.05em;min-width:220px;text-align:center}
+  .period-tabs{display:flex;gap:0.5em}
+  .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1em}
+  .stat-card{background:#11151b;border:1px solid var(--line);border-radius:8px;padding:0.9em 1em}
+  .stat-card .val{font-family:"Consolas","Courier New",monospace;font-size:1.4em;font-weight:600}
+  .stat-card .lbl{font-size:0.75em;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;margin-top:0.2em}
+  .compare-toggle{display:flex;align-items:center;gap:0.5em;font-size:0.85em;color:var(--muted)}
+  .anomaly-cols{display:grid;grid-template-columns:1fr 1fr;gap:1.5em}
+  @media (max-width:700px){.anomaly-cols{grid-template-columns:1fr}}
+  .anomaly-cols h3{font-size:0.8em;text-transform:uppercase;letter-spacing:0.06em;margin:0 0 0.5em 0}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Appartement <small>— int / ext / pluie</small></h1>
+  <div class="status-bar">
+    <span>Netatmo: <b id="st-netatmo">—</b></span>
+    <span>Météo-France: <b id="st-meteo">—</b></span>
+    <span>Points chargés: <b id="st-points">0</b></span>
+  </div>
+</header>
+
+<main>
+
+  <div class="panel" id="setup-panel">
+    <h2>Configuration</h2>
+    <div class="row">
+      <div>
+        <label>Application ID Météo-France</label>
+        <input type="password" id="mf-appid" placeholder="Basic ...">
+      </div>
+      <div>
+        <label>Station Météo-France</label>
+        <input type="text" id="mf-station" value="69123002">
+      </div>
+      <button onclick="saveConfig()">Enregistrer</button>
+    </div>
+    <div class="row" style="margin-top:0.8em">
+      <div>
+        <label>Netatmo client_id</label>
+        <input type="text" id="na-id" placeholder="xxxxxxxxxxxx">
+      </div>
+      <div>
+        <label>Netatmo client_secret</label>
+        <input type="password" id="na-secret" placeholder="xxxxxxxxxxxx">
+      </div>
+      <button onclick="saveNetatmoAndConnect()">Enregistrer + connecter Netatmo</button>
+    </div>
+    <div id="msg"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Données</h2>
+    <div class="row">
+      <button onclick="refreshAll()" id="refresh-btn">Rafraîchir (récupère les nouveaux points)</button>
+      <button class="secondary" onclick="loadAll()">Recharger depuis le cache local</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="period-bar">
+      <div class="period-nav">
+        <button class="ghost" onclick="shiftPeriod(-1)">&larr;</button>
+        <div class="period-label" id="period-label">—</div>
+        <button class="ghost" onclick="shiftPeriod(1)">&rarr;</button>
+      </div>
+      <div class="period-tabs" id="period-tabs">
+        <button class="tab" data-type="day" onclick="setPeriodType('day')">Jour</button>
+        <button class="tab" data-type="week" onclick="setPeriodType('week')">Semaine</button>
+        <button class="tab" data-type="month" onclick="setPeriodType('month')">Mois</button>
+        <button class="tab" data-type="year" onclick="setPeriodType('year')">Année</button>
+      </div>
+      <label class="compare-toggle">
+        <input type="checkbox" id="compare-toggle" onchange="render()">
+        Comparer avec la période précédente
+      </label>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Chiffres clés de la période</h2>
+    <div class="stat-grid" id="stat-grid"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Courbes — température intérieure / extérieure</h2>
+    <div class="chart-wrap"><canvas id="chart-temp"></canvas></div>
+    <div class="legend-note"><span class="dot-hot">■</span> intérieur &nbsp; <span class="dot-cold">■</span> extérieur &nbsp; <span class="dot-rain">■</span> pluie (échelle secondaire) &nbsp; (pointillés = période de comparaison)</div>
+  </div>
+
+
+  <div class="panel">
+    <h2>Jour vs nuit <span style="font-weight:400;text-transform:none;letter-spacing:0">— moyennes, lever/coucher réels du soleil à Lyon</span></h2>
+    <table id="daynight-table" style="width:100%;border-collapse:collapse;font-family:monospace;font-size:0.9em">
+      <thead>
+        <tr style="border-bottom:1px solid var(--line)">
+          <th style="text-align:left;padding:0.4em 0.6em;color:var(--muted)"></th>
+          <th style="text-align:right;padding:0.4em 0.6em;color:var(--muted)">Moy. jour ☀</th>
+          <th style="text-align:right;padding:0.4em 0.6em;color:var(--muted)">Moy. nuit ☾</th>
+          <th style="text-align:right;padding:0.4em 0.6em;color:var(--muted)">Écart jour/nuit</th>
+        </tr>
+      </thead>
+      <tbody id="daynight-body"></tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <h2>Profil horaire moyen <span style="font-weight:400;text-transform:none;letter-spacing:0">— cycle jour/nuit sur la période affichée</span></h2>
+    <div class="chart-wrap" style="height:260px"><canvas id="chart-hourly"></canvas></div>
+    <div class="legend-note">Moyenne, tous les jours de la période confondus, par heure de la journée — la façon la plus lisible de voir l'amplitude jour/nuit.</div>
+  </div>
+
+  
+
+
+  <div class="panel">
+    <h2>Vitesse de réchauffement / refroidissement <span style="font-weight:400;text-transform:none;letter-spacing:0">— °C par heure</span></h2>
+    <div class="chart-wrap" style="height:260px"><canvas id="chart-rate"></canvas></div>
+    <div class="legend-note">Positif = ça chauffe, négatif = ça refroidit. La ligne à 0 sépare les deux. Utile pour comparer objectivement l'efficacité de tes protections (vitesse de chauffe le jour) et de la ventilation nocturne (vitesse de refroidissement la nuit).</div>
+  </div>
+
+  <div class="panel">
+    <h2>Écart intérieur − extérieur, tendance et anomalies</h2>
+    <div class="chart-wrap"><canvas id="chart-gap"></canvas></div>
+    <div class="legend-note">Ligne pointillée grise = tendance (moyenne glissante). <span class="dot-alert-hot">■</span> anomalie chaude (int plus élevé qu'attendu) &nbsp; <span class="dot-alert-cold">■</span> anomalie froide (int plus bas qu'attendu)</div>
+  </div>
+
+  <div class="panel">
+    <h2>Anomalies de la période affichée</h2>
+    <div class="anomaly-cols">
+      <div>
+        <h3 class="dot-alert-hot">Chaudes</h3>
+        <div class="anomaly-list" id="anomaly-hot">—</div>
+      </div>
+      <div>
+        <h3 class="dot-alert-cold">Froides</h3>
+        <div class="anomaly-list" id="anomaly-cold">—</div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+let cacheNetatmo = { points: {} };
+let cacheMeteo = { points: {} };
+let allRows = [];      // toutes les mesures fusionnées, avec anomalies calculées globalement
+let chartTemp, chartGap;
+
+let periodType = 'week';
+let periodAnchor = new Date();  // une date a l'interieur de la periode actuellement affichee
+
+function setMsg(t){ document.getElementById('msg').textContent = t; }
+
+// ---------- Config / connexion ----------
+async function saveConfig(){
+  const body = {
+    meteofrance_app_id: document.getElementById('mf-appid').value.trim(),
+    meteofrance_station_id: document.getElementById('mf-station').value.trim()
+  };
+  await fetch('/api/config/save', {method:'POST', body: JSON.stringify(body)});
+  setMsg('Config Météo-France enregistrée.');
+  await refreshStatus();
+}
+
+async function saveNetatmoAndConnect(){
+  const body = {
+    netatmo_client_id: document.getElementById('na-id').value.trim(),
+    netatmo_client_secret: document.getElementById('na-secret').value.trim()
+  };
+  await fetch('/api/config/save', {method:'POST', body: JSON.stringify(body)});
+  window.location.href = '/auth/netatmo/start';
+}
+
+async function refreshStatus(){
+  const r = await fetch('/api/config');
+  const cfg = await r.json();
+  document.getElementById('st-netatmo').textContent = cfg.netatmo_connected ? 'connecté' : 'non connecté';
+  document.getElementById('st-meteo').textContent = cfg.meteofrance_app_id_set ? 'configuré' : 'non configuré';
+}
+
+async function refreshAll(){
+  const btn = document.getElementById('refresh-btn');
+  btn.disabled = true;
+  setMsg('Récupération des nouveaux points...');
+  try{
+    const r1 = await fetch('/api/refresh/netatmo');
+    const d1 = await r1.json();
+    const r2 = await fetch('/api/refresh/meteofrance');
+    const d2 = await r2.json();
+    if (d1.error || d2.error) {
+      setMsg('Erreur: ' + (d1.error || d2.error));
+    } else {
+      setMsg(`OK — +${d1.new_points||0} points Netatmo, +${d2.new_points||0} points Météo-France.`);
+    }
+  } catch(e){
+    setMsg('Erreur réseau: ' + e.message);
+  }
+  btn.disabled = false;
+  await loadAll();
+}
+
+async function loadAll(){
+  cacheNetatmo = await (await fetch('/api/data/netatmo')).json();
+  cacheMeteo = await (await fetch('/api/data/meteofrance')).json();
+  await refreshStatus();
+  buildAllRows();
+  // par defaut, se placer sur la derniere date disponible
+  if (allRows.length){ periodAnchor = allRows[allRows.length-1].date; }
+  render();
+}
+
+// ---------- Lever / coucher du soleil (approximation NOAA, precise a ~1-2 min) ----------
+const LAT = 45.76, LON = 4.84;
+const sunCache = {}; // "yyyy-mm-dd" -> {sunrise, sunset}
+
+function computeSunTimes(date){
+  const rad = Math.PI/180;
+  const start = new Date(date.getFullYear(),0,0);
+  const dayOfYear = Math.floor((date - start) / 86400000);
+  const fracYear = 2*Math.PI/365 * (dayOfYear - 1);
+  const eqTime = 229.18*(0.000075 + 0.001868*Math.cos(fracYear) - 0.032077*Math.sin(fracYear)
+                 - 0.014615*Math.cos(2*fracYear) - 0.040849*Math.sin(2*fracYear));
+  const decl = 0.006918 - 0.399912*Math.cos(fracYear) + 0.070257*Math.sin(fracYear)
+               - 0.006758*Math.cos(2*fracYear) + 0.000907*Math.sin(2*fracYear)
+               - 0.002697*Math.cos(3*fracYear) + 0.00148*Math.sin(3*fracYear);
+  const latRad = LAT*rad;
+  const cosH = (Math.cos(90.833*rad)/(Math.cos(latRad)*Math.cos(decl))) - Math.tan(latRad)*Math.tan(decl);
+  const ha = Math.acos(Math.min(1,Math.max(-1,cosH))) / rad;
+  const solarNoon = 720 - 4*LON - eqTime; // minutes depuis minuit UTC
+  const sunriseMin = solarNoon - ha*4;
+  const sunsetMin = solarNoon + ha*4;
+  function toDate(mins){
+    const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+    d.setUTCMinutes(Math.round(mins));
+    return d;
+  }
+  return { sunrise: toDate(sunriseMin), sunset: toDate(sunsetMin) };
+}
+
+function isDaytime(date){
+  const key = date.getFullYear()+'-'+date.getMonth()+'-'+date.getDate();
+  if (!sunCache[key]) sunCache[key] = computeSunTimes(date);
+  const s = sunCache[key];
+  return date >= s.sunrise && date < s.sunset;
+}
+
+
+function buildAllRows(){
+  const naPoints = cacheNetatmo.points || {};
+  const mfPoints = cacheMeteo.points || {};
+  const mfTimestamps = Object.keys(mfPoints).map(Number).sort((a,b)=>a-b);
+
+  function nearestMf(ts){
+    let best = null, bestDiff = Infinity;
+    for (let i=0;i<mfTimestamps.length;i++){
+      const diff = Math.abs(mfTimestamps[i]-ts);
+      if (diff < bestDiff){ bestDiff = diff; best = mfTimestamps[i]; }
+    }
+    if (best !== null && bestDiff <= 3600) return mfPoints[best];
+    return null;
+  }
+
+  const rows = [];
+  const sortedNa = Object.keys(naPoints).map(Number).sort((a,b)=>a-b);
+  for (const ts of sortedNa){
+    const na = naPoints[ts];
+    if (na.t_int === undefined || na.t_int === null) continue;
+    const tInt = parseFloat(na.t_int);
+    if (isNaN(tInt)) continue;
+    const mf = nearestMf(ts);
+    let tExt = null, rr1 = 0;
+    if (mf){
+      const parsedExt = parseFloat(mf.t_ext);
+      if (!isNaN(parsedExt)) tExt = parsedExt;
+      rr1 = parseFloat(mf.rr1) || 0;
+    }
+    rows.push({
+      ts: ts,
+      date: new Date(ts*1000),
+      t_int: tInt,
+      t_ext: tExt,               // peut etre null si la meteo n'est pas encore arrivee
+      rr1: rr1,
+      gap: (tExt !== null) ? (tInt - tExt) : null,
+      boiler_on: parseFloat(na.boiler_on) || 0,
+      boiler_off: parseFloat(na.boiler_off) || 0,
+      isDay: isDaytime(new Date(ts*1000))
+    });
+  }
+  detectAnomaliesGlobal(rows);
+  computeRates(rows);
+  allRows = rows;
+}
+
+function computeRates(rows){
+  // rows est deja trie par ts croissant (cf. sortedNa plus haut)
+  for (let i=0; i<rows.length; i++){
+    if (i === 0){ rows[i].rateInt = null; rows[i].rateExt = null; continue; }
+    const dtHours = (rows[i].ts - rows[i-1].ts) / 3600;
+    if (dtHours <= 0 || dtHours > 1.5){ rows[i].rateInt = null; rows[i].rateExt = null; continue; }
+    rows[i].rateInt = (rows[i].t_int - rows[i-1].t_int) / dtHours;
+    rows[i].rateExt = (rows[i].t_ext !== null && rows[i-1].t_ext !== null) ? (rows[i].t_ext - rows[i-1].t_ext) / dtHours : null;
+  }
+}
+
+function detectAnomaliesGlobal(rows){
+  const withExt = rows.filter(r => r.t_ext !== null);
+  const bins = {};
+  for (const r of withExt){
+    const bin = Math.round(r.t_ext/2)*2;
+    if (!bins[bin]) bins[bin] = [];
+    bins[bin].push(r.gap);
+  }
+  const binStats = {};
+  for (const bin in bins){
+    const arr = bins[bin];
+    const mean = arr.reduce((a,b)=>a+b,0) / arr.length;
+    const variance = arr.length > 1 ? arr.reduce((a,b)=>a+(b-mean)*(b-mean),0) / (arr.length-1) : 0;
+    binStats[bin] = { mean, std: Math.sqrt(variance), n: arr.length };
+  }
+  // z-score >= 2 (ecart significatif par rapport a la variabilite habituelle a cette temp exterieure),
+  // avec un plancher absolu de 2 degres pour eviter de flaguer du bruit dans les bins tres stables,
+  // et on ignore les bins trop petits (< 5 points) pour une moyenne/ecart-type fiables.
+  for (const r of rows){
+    if (r.t_ext === null){ r.isAnomaly = false; r.anomalyKind = null; r.expectedGap = null; r.delta = null; continue; }
+    const bin = Math.round(r.t_ext/2)*2;
+    const stat = binStats[bin];
+    const expected = stat.mean;
+    const delta = r.gap - expected;
+    r.expectedGap = expected;
+    r.delta = delta;
+    if (stat.n < 5 || stat.std === 0){
+      r.isAnomaly = false;
+    } else {
+      const z = Math.abs(delta) / stat.std;
+      r.isAnomaly = z >= 2 && Math.abs(delta) >= 2;
+    }
+    r.anomalyKind = r.isAnomaly ? (delta > 0 ? 'chaude' : 'froide') : null;
+  }
+}
+
+// ---------- Périodes ----------
+function startOfDay(d){ const x = new Date(d); x.setHours(0,0,0,0); return x; }
+function addDays(d,n){ const x = new Date(d); x.setDate(x.getDate()+n); return x; }
+function addMonths(d,n){ const x = new Date(d); x.setMonth(x.getMonth()+n); return x; }
+function addYears(d,n){ const x = new Date(d); x.setFullYear(x.getFullYear()+n); return x; }
+function daysInMonth(d){ return new Date(d.getFullYear(), d.getMonth()+1, 0).getDate(); }
+
+function getPeriodBounds(type, anchor){
+  if (type === 'day'){
+    const start = startOfDay(anchor);
+    return { start, end: addDays(start,1) };
+  }
+  if (type === 'week'){
+    const d = startOfDay(anchor);
+    const wd = (d.getDay()+6)%7; // lundi=0
+    const start = addDays(d, -wd);
+    return { start, end: addDays(start,7) };
+  }
+  if (type === 'month'){
+    const start = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+    return { start, end: addMonths(start,1) };
+  }
+  // year
+  const start = new Date(anchor.getFullYear(), 0, 1);
+  return { start, end: addYears(start,1) };
+}
+
+function formatPeriodLabel(type, bounds){
+  const opts = { day:{weekday:'short', day:'2-digit', month:'long', year:'numeric'} };
+  if (type === 'day') return bounds.start.toLocaleDateString('fr-FR', opts.day);
+  if (type === 'week'){
+    const endIncl = addDays(bounds.end,-1);
+    return `Semaine du ${bounds.start.toLocaleDateString('fr-FR',{day:'2-digit',month:'short'})} au ${endIncl.toLocaleDateString('fr-FR',{day:'2-digit',month:'short',year:'numeric'})}`;
+  }
+  if (type === 'month') return bounds.start.toLocaleDateString('fr-FR', {month:'long', year:'numeric'});
+  return String(bounds.start.getFullYear());
+}
+
+function shiftPeriod(dir){
+  if (periodType === 'day') periodAnchor = addDays(periodAnchor, dir);
+  else if (periodType === 'week') periodAnchor = addDays(periodAnchor, dir*7);
+  else if (periodType === 'month') periodAnchor = addMonths(periodAnchor, dir);
+  else periodAnchor = addYears(periodAnchor, dir);
+  render();
+}
+
+function setPeriodType(type){
+  periodType = type;
+  document.querySelectorAll('.period-tabs .tab').forEach(b => b.classList.toggle('active', b.dataset.type === type));
+  render();
+}
+
+// ---------- Bucketing pour affichage + comparaison ----------
+function getBucketConfig(type, anchor){
+  if (type === 'day') return {
+    count: 48,
+    keyFn: d => d.getHours()*2 + (d.getMinutes()>=30?1:0),
+    labelFn: i => String(Math.floor(i/2)).padStart(2,'0') + ':' + (i%2 ? '30':'00')
+  };
+  if (type === 'week') return {
+    count: 168,
+    keyFn: d => (((d.getDay()+6)%7) * 24) + d.getHours(),
+    labelFn: i => { const days=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim']; return (i%24===0) ? days[Math.floor(i/24)] : ''; }
+  };
+  if (type === 'month'){
+    const n = daysInMonth(anchor);
+    return { count: n, keyFn: d => d.getDate()-1, labelFn: i => String(i+1) };
+  }
+  return {
+    count: 12,
+    keyFn: d => d.getMonth(),
+    labelFn: i => ['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Août','Sep','Oct','Nov','Déc'][i]
+  };
+}
+
+function aggregateBucketed(rows, config){
+  const sums = Array.from({length: config.count}, () => ({int:0, ext:0, extN:0, rr:0, n:0, rInt:0, rExt:0, rn:0, heatOn:0, heatOff:0}));
+  for (const r of rows){
+    const k = config.keyFn(r.date);
+    if (k < 0 || k >= config.count) continue;
+    sums[k].int += r.t_int; sums[k].n++;
+    if (r.t_ext !== null){ sums[k].ext += r.t_ext; sums[k].extN++; }
+    sums[k].rr += r.rr1;
+    sums[k].heatOn += r.boiler_on; sums[k].heatOff += r.boiler_off;
+    if (r.rateInt !== null && r.rateInt !== undefined){ sums[k].rInt += r.rateInt; sums[k].rn++; }
+    if (r.rateExt !== null && r.rateExt !== undefined){ sums[k].rExt += r.rateExt; }
+  }
+  return sums.map(s => ({
+    t_int: s.n ? s.int/s.n : null,
+    t_ext: s.extN ? s.ext/s.extN : null,
+    rr1: s.rr,
+    n: s.n,
+    rateInt: s.rn ? s.rInt/s.rn : null,
+    rateExt: s.rn ? s.rExt/s.rn : null,
+    heatPct: (s.heatOn+s.heatOff) > 0 ? (s.heatOn/(s.heatOn+s.heatOff)*100) : 0
+  }));
+}
+
+function movingAverage(arr, window){
+  const out = [];
+  for (let i=0;i<arr.length;i++){
+    let sum=0, n=0;
+    for (let j=Math.max(0,i-window+1); j<=i; j++){ if (arr[j]!==null && arr[j]!==undefined){ sum+=arr[j]; n++; } }
+    out.push(n ? sum/n : null);
+  }
+  return out;
+}
+
+function bucketDate(type, boundsStart, i){
+  if (type === 'day') return new Date(boundsStart.getTime() + i*30*60000);
+  if (type === 'week') return new Date(boundsStart.getTime() + i*3600000);
+  if (type === 'month') return new Date(boundsStart.getFullYear(), boundsStart.getMonth(), i+1);
+  return new Date(boundsStart.getFullYear(), i, 1);
+}
+
+function dateTooltipTitle(context){
+  const i = context[0].dataIndex;
+  const d = window.currentBucketDates && window.currentBucketDates[i];
+  if (!d) return '';
+  if (periodType === 'day') return d.toLocaleString('fr-FR', {weekday:'short', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'});
+  if (periodType === 'week') return d.toLocaleString('fr-FR', {weekday:'long', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'});
+  if (periodType === 'month') return d.toLocaleDateString('fr-FR', {weekday:'long', day:'2-digit', month:'long'});
+  return d.toLocaleDateString('fr-FR', {month:'long', year:'numeric'});
+}
+
+// ---------- Rendu ----------
+function render(){
+  document.querySelectorAll('.period-tabs .tab').forEach(b => b.classList.toggle('active', b.dataset.type === periodType));
+  document.getElementById('st-points').textContent = allRows.length;
+  if (!allRows.length){ document.getElementById('period-label').textContent = 'Aucune donnée'; return; }
+
+  const bounds = getPeriodBounds(periodType, periodAnchor);
+  document.getElementById('period-label').textContent = formatPeriodLabel(periodType, bounds);
+
+  const rowsInPeriod = allRows.filter(r => r.date >= bounds.start && r.date < bounds.end);
+  const config = getBucketConfig(periodType, bounds.start);
+  const cur = aggregateBucketed(rowsInPeriod, config);
+  const labels = Array.from({length: config.count}, (_,i) => config.labelFn(i));
+  window.currentBucketDates = Array.from({length: config.count}, (_,i) => bucketDate(periodType, bounds.start, i));
+
+  const compareOn = document.getElementById('compare-toggle').checked;
+  let prev = null;
+  if (compareOn){
+    const prevAnchor = periodType==='day' ? addDays(periodAnchor,-1)
+                      : periodType==='week' ? addDays(periodAnchor,-7)
+                      : periodType==='month' ? addMonths(periodAnchor,-1)
+                      : addYears(periodAnchor,-1);
+    const prevBounds = getPeriodBounds(periodType, prevAnchor);
+    const prevRows = allRows.filter(r => r.date >= prevBounds.start && r.date < prevBounds.end);
+    const prevConfig = getBucketConfig(periodType, prevBounds.start);
+    prev = { agg: aggregateBucketed(prevRows, prevConfig), label: formatPeriodLabel(periodType, prevBounds) };
+  }
+
+  renderStats(rowsInPeriod);
+  renderDayNight(rowsInPeriod);
+  renderHourlyProfile(rowsInPeriod);
+  renderTempChart(labels, cur, prev);
+  renderRateChart(labels, cur, prev);
+  renderGapChart(labels, cur, prev, rowsInPeriod, config);
+  renderAnomalyLists(rowsInPeriod);
+}
+
+function renderDayNight(rows){
+  const body = document.getElementById('daynight-body');
+  const dayRows = rows.filter(r=>r.isDay);
+  const nightRows = rows.filter(r=>!r.isDay);
+
+  function avg(arr, field){
+    const vals = arr.map(r=>r[field]).filter(v=>v!==null && v!==undefined);
+    return vals.length ? vals.reduce((a,b)=>a+b,0)/vals.length : null;
+  }
+
+  const lines = [
+    ['Intérieur', avg(dayRows,'t_int'), avg(nightRows,'t_int')],
+    ['Extérieur', avg(dayRows,'t_ext'), avg(nightRows,'t_ext')]
+  ];
+  body.innerHTML = lines.map(([lbl,d,n]) => {
+    const dTxt = d===null ? '—' : d.toFixed(1)+'°';
+    const nTxt = n===null ? '—' : n.toFixed(1)+'°';
+    const diff = (d!==null && n!==null) ? (d-n) : null;
+    const diffTxt = diff===null ? '—' : (diff>=0?'+':'')+diff.toFixed(1)+'°';
+    return `<tr style="border-bottom:1px solid var(--line)">
+      <td style="padding:0.4em 0.6em">${lbl}</td>
+      <td style="text-align:right;padding:0.4em 0.6em">${dTxt}</td>
+      <td style="text-align:right;padding:0.4em 0.6em">${nTxt}</td>
+      <td style="text-align:right;padding:0.4em 0.6em">${diffTxt}</td>
+    </tr>`;
+  }).join('');
+
+  function avgField(arr, field){
+    const vals = arr.map(r=>r[field]).filter(v=>v!==null && v!==undefined);
+    return vals.length ? vals.reduce((a,b)=>a+b,0)/vals.length : null;
+  }
+  const rateLines = [
+    ['Vitesse intérieur (°C/h)', avgField(dayRows,'rateInt'), avgField(nightRows,'rateInt')],
+    ['Vitesse extérieur (°C/h)', avgField(dayRows,'rateExt'), avgField(nightRows,'rateExt')]
+  ];
+  body.innerHTML += rateLines.map(([lbl,d,n]) => {
+    const dTxt = d===null ? '—' : (d>=0?'+':'')+d.toFixed(1);
+    const nTxt = n===null ? '—' : (n>=0?'+':'')+n.toFixed(1);
+    return `<tr style="border-bottom:1px solid var(--line)">
+      <td style="padding:0.4em 0.6em;color:var(--muted)">${lbl}</td>
+      <td style="text-align:right;padding:0.4em 0.6em">${dTxt}</td>
+      <td style="text-align:right;padding:0.4em 0.6em">${nTxt}</td>
+      <td style="text-align:right;padding:0.4em 0.6em">—</td>
+    </tr>`;
+  }).join('');
+}
+
+let chartHourly;
+function renderHourlyProfile(rows){
+  const sums = Array.from({length:24}, () => ({int:0, ext:0, n:0, extN:0}));
+  for (const r of rows){
+    const h = r.date.getHours();
+    sums[h].int += r.t_int; sums[h].n++;
+    if (r.t_ext !== null){ sums[h].ext += r.t_ext; sums[h].extN++; }
+  }
+  const labels = Array.from({length:24}, (_,h) => String(h).padStart(2,'0')+'h');
+  const intAvg = sums.map(s => s.n ? s.int/s.n : null);
+  const extAvg = sums.map(s => s.extN ? s.ext/s.extN : null);
+
+  if (chartHourly) chartHourly.destroy();
+  chartHourly = new Chart(document.getElementById('chart-hourly'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label:'Intérieur (moy.)', data: intAvg, borderColor:'#e0a34e', backgroundColor:'rgba(224,163,78,0.12)', fill:true, pointRadius:0, borderWidth:2, spanGaps:true },
+        { label:'Extérieur (moy.)', data: extAvg, borderColor:'#4fa8b0', backgroundColor:'rgba(79,168,176,0.12)', fill:true, pointRadius:0, borderWidth:2, spanGaps:true }
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false, interaction:{mode:'index', intersect:false},
+      scales:{
+        x:{ticks:{color:'#8b93a1'}, grid:{color:'#2b323d'}},
+        y:{ticks:{color:'#8b93a1'}, grid:{color:'#2b323d'}, title:{display:true, text:'°C', color:'#8b93a1'}}
+      },
+      plugins:{legend:{labels:{color:'#e9e6dd'}}}
+    }
+  });
+}
+
+function renderStats(rows){
+  const grid = document.getElementById('stat-grid');
+  if (!rows.length){ grid.innerHTML = '<div class="stat-card"><div class="val">—</div><div class="lbl">Aucune donnée sur cette période</div></div>'; return; }
+  const avg = arr => arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : null;
+  const avgInt = avg(rows.map(r=>r.t_int));
+  const avgExt = avg(rows.map(r=>r.t_ext).filter(v=>v!==null));
+  const avgGap = avg(rows.map(r=>r.gap).filter(v=>v!==null));
+  const totalRain = rows.reduce((a,r)=>a+r.rr1,0);
+  const heatSec = rows.reduce((a,r)=>a+r.boiler_on,0);
+  const totalSec = rows.reduce((a,r)=>a+r.boiler_on+r.boiler_off,0);
+  const heatPct = totalSec ? (heatSec/totalSec*100) : 0;
+  const hotCount = rows.filter(r=>r.anomalyKind==='chaude').length;
+  const coldCount = rows.filter(r=>r.anomalyKind==='froide').length;
+
+  const cards = [
+    ['Temp. intérieure moy.', avgInt.toFixed(1)+'°C'],
+    ['Temp. extérieure moy.', avgExt===null ? '—' : avgExt.toFixed(1)+'°C'],
+    ['Écart moyen', avgGap===null ? '—' : (avgGap>=0?'+':'')+avgGap.toFixed(1)+'°'],
+    ['Pluie cumulée', totalRain.toFixed(1)+' mm'],
+    ['Chauffage actif', heatPct.toFixed(0)+'%'],
+    ['Anomalies chaudes', hotCount],
+    ['Anomalies froides', coldCount]
+  ];
+  grid.innerHTML = cards.map(([lbl,val]) => `<div class="stat-card"><div class="val">${val}</div><div class="lbl">${lbl}</div></div>`).join('');
+}
+
+function renderTempChart(labels, cur, prev){
+  if (chartTemp) chartTemp.destroy();
+  const datasets = [
+    { label:'Intérieur', data: cur.map(p=>p.t_int), borderColor:'#e0a34e', backgroundColor:'transparent', pointRadius:0, borderWidth:1.6, spanGaps:true },
+    { label:'Extérieur', data: cur.map(p=>p.t_ext), borderColor:'#4fa8b0', backgroundColor:'transparent', pointRadius:0, borderWidth:1.6, spanGaps:true },
+    { label:'Pluie', data: cur.map(p=>p.rr1), borderColor:'#6d7ea8', backgroundColor:'rgba(109,126,168,0.25)', pointRadius:0, borderWidth:1, yAxisID:'y1', type:'bar' },
+    { label:'Chauffage actif', data: cur.map(p=>p.heatPct), borderColor:'#c9515a', backgroundColor:'rgba(201,81,90,0.25)', pointRadius:0, borderWidth:1, yAxisID:'y2', type:'bar' }
+  ];
+  if (prev){
+    datasets.push({ label:'Intérieur (période préc.)', data: prev.agg.map(p=>p.t_int), borderColor:'#e0a34e', borderDash:[4,3], backgroundColor:'transparent', pointRadius:0, borderWidth:1.2, spanGaps:true });
+    datasets.push({ label:'Extérieur (période préc.)', data: prev.agg.map(p=>p.t_ext), borderColor:'#4fa8b0', borderDash:[4,3], backgroundColor:'transparent', pointRadius:0, borderWidth:1.2, spanGaps:true });
+  }
+  chartTemp = new Chart(document.getElementById('chart-temp'), {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive:true, maintainAspectRatio:false, interaction:{mode:'index', intersect:false},
+      scales:{
+        x:{ticks:{color:'#8b93a1', maxTicksLimit:14, autoSkip:true}, grid:{color:'#2b323d'}},
+        y:{ticks:{color:'#8b93a1'}, grid:{color:'#2b323d'}, title:{display:true, text:'°C', color:'#8b93a1'}},
+        y1:{position:'right', ticks:{color:'#8b93a1'}, grid:{display:false}, title:{display:true, text:'mm', color:'#8b93a1'}},
+        y2:{display:false, min:0, max:100}
+      },
+      plugins:{
+        legend:{labels:{color:'#e9e6dd'}},
+        tooltip:{callbacks:{
+          title: dateTooltipTitle,
+          label: function(context){
+            const v = context.parsed.y;
+            if (v===null || v===undefined) return null;
+            const lbl = context.dataset.label;
+            if (lbl === 'Chauffage actif') return `${lbl}: ${v.toFixed(0)}%`;
+            if (lbl === 'Pluie') return `${lbl}: ${v.toFixed(1)} mm`;
+            return `${lbl}: ${v.toFixed(1)}°`;
+          }
+        }}
+      }
+    }
+  });
+}
+
+let chartRate;
+function renderRateChart(labels, cur, prev){
+  if (chartRate) chartRate.destroy();
+  // Le taux brut point-a-point est tres bruite (bruit de mesure amplifie par la derivee) :
+  // on affiche une version lissee (moyenne glissante), bien plus lisible.
+  const smoothWindow = periodType==='day' ? 3 : periodType==='week' ? 5 : periodType==='month' ? 3 : 2;
+  const rateIntSmooth = movingAverage(cur.map(p=>p.rateInt), smoothWindow);
+  const rateExtSmooth = movingAverage(cur.map(p=>p.rateExt), smoothWindow);
+
+  const datasets = [
+    { label:'Vitesse intérieur', data: rateIntSmooth, borderColor:'#e0a34e', backgroundColor:'transparent', pointRadius:0, borderWidth:2, spanGaps:true },
+    { label:'Vitesse extérieur', data: rateExtSmooth, borderColor:'#4fa8b0', backgroundColor:'transparent', pointRadius:0, borderWidth:1.3, spanGaps:true }
+  ];
+  if (prev){
+    const prevSmooth = movingAverage(prev.agg.map(p=>p.rateInt), smoothWindow);
+    datasets.push({ label:'Vitesse intérieur (préc.)', data: prevSmooth, borderColor:'#e0a34e', borderDash:[4,3], backgroundColor:'transparent', pointRadius:0, borderWidth:1, spanGaps:true });
+  }
+  chartRate = new Chart(document.getElementById('chart-rate'), {
+    type:'line',
+    data:{ labels, datasets },
+    options:{
+      responsive:true, maintainAspectRatio:false, interaction:{mode:'index', intersect:false},
+      scales:{
+        x:{ticks:{color:'#8b93a1', maxTicksLimit:14}, grid:{color:'#2b323d'}},
+        y:{ticks:{color:'#8b93a1'}, grid:{color:'#2b323d'}, title:{display:true, text:'°C/h (lissé)', color:'#8b93a1'}}
+      },
+      plugins:{legend:{labels:{color:'#e9e6dd'}}, tooltip:{callbacks:{
+        title: dateTooltipTitle,
+        label: function(context){
+          const v = context.parsed.y;
+          if (v===null || v===undefined) return null;
+          const sign = v>=0 ? '+' : '';
+          return `${context.dataset.label}: ${sign}${v.toFixed(1)}°C/h`;
+        }
+      }}}
+    }
+  });
+}
+
+function renderGapChart(labels, cur, prev, rowsInPeriod, config){
+  if (chartGap) chartGap.destroy();
+  const gapArr = cur.map(p => (p.t_int!==null && p.t_ext!==null) ? (p.t_int-p.t_ext) : null);
+  const trendWindow = periodType==='day' ? 4 : periodType==='week' ? 8 : periodType==='month' ? 3 : 2;
+  const trend = movingAverage(gapArr, trendWindow);
+
+  // Place les anomalies (calculees sur les mesures brutes) sur le meme axe de buckets que le reste du graphique,
+  // en gardant la date/heure exacte du point le plus extreme pour l'infobulle
+  const hotDots = Array(config.count).fill(null);
+  const coldDots = Array(config.count).fill(null);
+  const hotDates = Array(config.count).fill(null);
+  const coldDates = Array(config.count).fill(null);
+  for (const r of rowsInPeriod){
+    if (!r.anomalyKind) continue;
+    const k = config.keyFn(r.date);
+    if (k < 0 || k >= config.count) continue;
+    if (r.anomalyKind === 'chaude'){
+      if (hotDots[k]===null || r.gap > hotDots[k]){ hotDots[k] = r.gap; hotDates[k] = r.date; }
+    } else {
+      if (coldDots[k]===null || r.gap < coldDots[k]){ coldDots[k] = r.gap; coldDates[k] = r.date; }
+    }
+  }
+
+  const datasets = [
+    { label:'Écart (int - ext)', data: gapArr, borderColor:'#8b93a1', backgroundColor:'transparent', pointRadius:0, borderWidth:1.4, spanGaps:true },
+    { label:'Tendance', data: trend, borderColor:'#e9e6dd', borderDash:[5,4], backgroundColor:'transparent', pointRadius:0, borderWidth:1.4, spanGaps:true },
+    { label:'Anomalie chaude', data: hotDots, dates: hotDates, borderColor:'#d9614f', backgroundColor:'#d9614f', pointRadius:4, pointHoverRadius:6, showLine:false },
+    { label:'Anomalie froide', data: coldDots, dates: coldDates, borderColor:'#5f8fd9', backgroundColor:'#5f8fd9', pointRadius:4, pointHoverRadius:6, showLine:false }
+  ];
+  if (prev){
+    const prevGap = prev.agg.map(p => (p.t_int!==null && p.t_ext!==null) ? (p.t_int-p.t_ext) : null);
+    datasets.push({ label:'Écart (période préc.)', data: prevGap, borderColor:'#5f6b7a', backgroundColor:'transparent', pointRadius:0, borderWidth:1.2, borderDash:[2,3], spanGaps:true });
+  }
+  chartGap = new Chart(document.getElementById('chart-gap'), {
+    type: 'line',
+    data: { labels, datasets },
+    options:{
+      responsive:true, maintainAspectRatio:false, interaction:{mode:'index', intersect:false},
+      scales:{
+        x:{ticks:{color:'#8b93a1', maxTicksLimit:14}, grid:{color:'#2b323d'}},
+        y:{ticks:{color:'#8b93a1'}, grid:{color:'#2b323d'}, title:{display:true, text:'°C', color:'#8b93a1'}}
+      },
+      plugins:{
+        legend:{labels:{color:'#e9e6dd'}},
+        tooltip:{
+          callbacks:{
+            title: function(context){
+              for (const item of context){
+                const ds = item.dataset;
+                if (ds.dates && ds.dates[item.dataIndex]){
+                  return ds.dates[item.dataIndex].toLocaleString('fr-FR', {weekday:'long', day:'2-digit', month:'long', hour:'2-digit', minute:'2-digit'});
+                }
+              }
+              return dateTooltipTitle(context);
+            },
+            label: function(context){
+              const v = context.parsed.y;
+              if (v===null || v===undefined) return null;
+              const sign = v>=0 ? '+' : '';
+              return `${context.dataset.label}: ${sign}${v.toFixed(1)}°`;
+            }
+          }
+        }
+      }
+    }
+  });
+}
+
+function renderAnomalyLists(rows){
+  const fmt = a => {
+    const d = a.date.toLocaleString('fr-FR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
+    return `<div>${d} — ext ${a.t_ext.toFixed(1)}°C, int ${a.t_int.toFixed(1)}°C, écart ${a.gap>=0?'+':''}${a.gap.toFixed(1)}° (attendu ~${a.expectedGap.toFixed(1)}°)</div>`;
+  };
+  const hot = rows.filter(r=>r.anomalyKind==='chaude').sort((a,b)=>b.ts-a.ts);
+  const cold = rows.filter(r=>r.anomalyKind==='froide').sort((a,b)=>b.ts-a.ts);
+  document.getElementById('anomaly-hot').innerHTML = hot.length ? hot.map(fmt).join('') : 'Aucune sur cette période.';
+  document.getElementById('anomaly-cold').innerHTML = cold.length ? cold.map(fmt).join('') : 'Aucune sur cette période.';
+}
+
+setPeriodType('week');
+refreshStatus();
+loadAll();
+</script>
+</body>
+</html>

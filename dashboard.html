@@ -25,6 +25,9 @@
   .status-bar{display:flex;gap:1.5em;font-size:0.8em;color:var(--muted);font-family:"Consolas","Courier New",monospace}
   .status-bar b{color:var(--text)}
   main{padding:1.5em 2em;max-width:1200px;margin:auto}
+  #sticky-controls{position:sticky; top:0; z-index:20; background:var(--bg); padding-top:0.3em; margin:0 -2em; padding-left:2em; padding-right:2em; box-shadow:0 8px 12px -6px rgba(0,0,0,0.5)}
+  #sticky-controls .panel{margin-bottom:1em}
+  #sticky-controls .panel:last-child{margin-bottom:1.5em}
   .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:1.2em 1.5em;margin-bottom:1.5em}
   .panel h2{font-size:0.8em;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);margin:0 0 1em 0;font-weight:600}
   .row{display:flex;gap:1em;flex-wrap:wrap;align-items:end}
@@ -98,37 +101,40 @@
     <div id="msg"></div>
   </div>
 
-  <div class="panel">
-    <h2>Données</h2>
-    <div class="row">
-      <button onclick="refreshAll()" id="refresh-btn">Rafraîchir (récupère les nouveaux points)</button>
-      <button class="secondary" onclick="loadAll()">Recharger depuis le cache local</button>
+  <div id="sticky-controls">
+    <div class="panel">
+      <h2>Données</h2>
+      <div class="row">
+        <button onclick="refreshAll()" id="refresh-btn">Rafraîchir (récupère les nouveaux points)</button>
+        <button class="secondary" onclick="loadAll()">Recharger depuis le cache local</button>
+      </div>
     </div>
-  </div>
 
-  <div class="panel">
-    <div class="period-bar">
-      <div class="period-nav">
-        <button class="ghost" onclick="shiftPeriod(-1)">&larr;</button>
-        <div class="period-label" id="period-label">—</div>
-        <button class="ghost" onclick="shiftPeriod(1)">&rarr;</button>
+    <div class="panel">
+      <div class="period-bar">
+        <div class="period-nav">
+          <button class="ghost" onclick="shiftPeriod(-1)">&larr;</button>
+          <div class="period-label" id="period-label">—</div>
+          <button class="ghost" onclick="shiftPeriod(1)">&rarr;</button>
+        </div>
+        <div class="period-tabs" id="period-tabs">
+          <button class="tab" data-type="day" onclick="setPeriodType('day')">Jour</button>
+          <button class="tab" data-type="week" onclick="setPeriodType('week')">Semaine</button>
+          <button class="tab" data-type="month" onclick="setPeriodType('month')">Mois</button>
+          <button class="tab" data-type="year" onclick="setPeriodType('year')">Année</button>
+        </div>
+        <label class="compare-toggle">
+          <input type="checkbox" id="compare-toggle" onchange="render()">
+          Comparer avec la période précédente
+        </label>
       </div>
-      <div class="period-tabs" id="period-tabs">
-        <button class="tab" data-type="day" onclick="setPeriodType('day')">Jour</button>
-        <button class="tab" data-type="week" onclick="setPeriodType('week')">Semaine</button>
-        <button class="tab" data-type="month" onclick="setPeriodType('month')">Mois</button>
-        <button class="tab" data-type="year" onclick="setPeriodType('year')">Année</button>
-      </div>
-      <label class="compare-toggle">
-        <input type="checkbox" id="compare-toggle" onchange="render()">
-        Comparer avec la période précédente
-      </label>
     </div>
   </div>
 
   <div class="panel">
     <h2>Chiffres clés de la période</h2>
     <div class="stat-grid" id="stat-grid"></div>
+    <div class="stat-grid" id="minmax-grid" style="margin-top:1em"></div>
   </div>
 
   <div class="panel">
@@ -300,29 +306,58 @@ function buildAllRows(){
   const mfPoints = cacheMeteo.points || {};
   const mfTimestamps = Object.keys(mfPoints).map(Number).sort((a,b)=>a-b);
 
-  function nearestMf(ts){
+  function nearestMfTs(ts){
     let best = null, bestDiff = Infinity;
     for (let i=0;i<mfTimestamps.length;i++){
       const diff = Math.abs(mfTimestamps[i]-ts);
       if (diff < bestDiff){ bestDiff = diff; best = mfTimestamps[i]; }
     }
-    if (best !== null && bestDiff <= 3600) return mfPoints[best];
-    return null;
+    return (best !== null && bestDiff <= 3600) ? best : null;
+  }
+
+  function interpolateMf(ts){
+    // Meteo-France ne donne qu'un point par heure, Netatmo un point toutes les 30 min :
+    // plutot que de dupliquer bêtement la valeur horaire la plus proche pour les deux mesures
+    // Netatmo qui tombent dans la meme heure, on interpole lineairement la temperature entre
+    // les deux releves qui encadrent l'instant demande.
+    let prevTs = null, nextTs = null;
+    for (const mts of mfTimestamps){
+      if (mts <= ts) prevTs = mts;
+      if (mts >= ts){ nextTs = mts; break; }
+    }
+    if (prevTs !== null && nextTs !== null && prevTs !== nextTs){
+      const extPrev = parseFloat(mfPoints[prevTs].t_ext);
+      const extNext = parseFloat(mfPoints[nextTs].t_ext);
+      const nearestTs = (ts - prevTs <= nextTs - ts) ? prevTs : nextTs;
+      const rr1 = parseFloat(mfPoints[nearestTs].rr1) || 0; // la pluie (cumul) ne s'interpole pas, on garde le point le plus proche
+      if (!isNaN(extPrev) && !isNaN(extNext)){
+        const frac = (ts - prevTs) / (nextTs - prevTs);
+        return { t_ext: extPrev + (extNext - extPrev) * frac, rr1, usedTs: nearestTs };
+      }
+    }
+    // repli : un seul cote disponible (bord de periode) -> comportement "plus proche" classique
+    const best = nearestMfTs(ts);
+    if (best === null) return null;
+    const ext = parseFloat(mfPoints[best].t_ext);
+    if (isNaN(ext)) return null;
+    return { t_ext: ext, rr1: parseFloat(mfPoints[best].rr1) || 0, usedTs: best };
   }
 
   const rows = [];
   const sortedNa = Object.keys(naPoints).map(Number).sort((a,b)=>a-b);
+  const usedMfTimestamps = new Set();
+
   for (const ts of sortedNa){
     const na = naPoints[ts];
     if (na.t_int === undefined || na.t_int === null) continue;
     const tInt = parseFloat(na.t_int);
     if (isNaN(tInt)) continue;
-    const mf = nearestMf(ts);
+    const mf = interpolateMf(ts);
     let tExt = null, rr1 = 0;
     if (mf){
-      const parsedExt = parseFloat(mf.t_ext);
-      if (!isNaN(parsedExt)) tExt = parsedExt;
-      rr1 = parseFloat(mf.rr1) || 0;
+      tExt = mf.t_ext;
+      rr1 = mf.rr1;
+      usedMfTimestamps.add(mf.usedTs); // marque le point meteo le plus proche comme "consomme"
     }
     rows.push({
       ts: ts,
@@ -336,9 +371,33 @@ function buildAllRows(){
       isDay: isDaytime(new Date(ts*1000))
     });
   }
+
+  // Deuxieme passe : points meteo sans Netatmo proche (ex. Netatmo pas encore arrive,
+  // ou trou cote Netatmo) -> on les garde quand meme, avec t_int a null.
+  for (const mts of mfTimestamps){
+    if (usedMfTimestamps.has(mts)) continue;
+    const mf = mfPoints[mts];
+    const parsedExt = parseFloat(mf.t_ext);
+    if (isNaN(parsedExt)) continue;
+    rows.push({
+      ts: mts,
+      date: new Date(mts*1000),
+      t_int: null,
+      t_ext: parsedExt,
+      rr1: parseFloat(mf.rr1) || 0,
+      gap: null,
+      boiler_on: 0,
+      boiler_off: 0,
+      isDay: isDaytime(new Date(mts*1000))
+    });
+  }
+  rows.sort((a,b) => a.ts - b.ts);
+
   detectAnomaliesGlobal(rows);
   computeRates(rows);
   allRows = rows;
+  seasonScales = computeSeasonScales(rows);
+  rainScaleByType = computeRainScales(rows);
 }
 
 function computeRates(rows){
@@ -347,13 +406,13 @@ function computeRates(rows){
     if (i === 0){ rows[i].rateInt = null; rows[i].rateExt = null; continue; }
     const dtHours = (rows[i].ts - rows[i-1].ts) / 3600;
     if (dtHours <= 0 || dtHours > 1.5){ rows[i].rateInt = null; rows[i].rateExt = null; continue; }
-    rows[i].rateInt = (rows[i].t_int - rows[i-1].t_int) / dtHours;
+    rows[i].rateInt = (rows[i].t_int !== null && rows[i-1].t_int !== null) ? (rows[i].t_int - rows[i-1].t_int) / dtHours : null;
     rows[i].rateExt = (rows[i].t_ext !== null && rows[i-1].t_ext !== null) ? (rows[i].t_ext - rows[i-1].t_ext) / dtHours : null;
   }
 }
 
 function detectAnomaliesGlobal(rows){
-  const withExt = rows.filter(r => r.t_ext !== null);
+  const withExt = rows.filter(r => r.t_ext !== null && r.gap !== null);
   const bins = {};
   for (const r of withExt){
     const bin = Math.round(r.t_ext/2)*2;
@@ -371,7 +430,7 @@ function detectAnomaliesGlobal(rows){
   // avec un plancher absolu de 2 degres pour eviter de flaguer du bruit dans les bins tres stables,
   // et on ignore les bins trop petits (< 5 points) pour une moyenne/ecart-type fiables.
   for (const r of rows){
-    if (r.t_ext === null){ r.isAnomaly = false; r.anomalyKind = null; r.expectedGap = null; r.delta = null; continue; }
+    if (r.t_ext === null || r.gap === null){ r.isAnomaly = false; r.anomalyKind = null; r.expectedGap = null; r.delta = null; continue; }
     const bin = Math.round(r.t_ext/2)*2;
     const stat = binStats[bin];
     const expected = stat.mean;
@@ -464,24 +523,25 @@ function getBucketConfig(type, anchor){
 }
 
 function aggregateBucketed(rows, config){
-  const sums = Array.from({length: config.count}, () => ({int:0, ext:0, extN:0, rr:0, n:0, rInt:0, rExt:0, rn:0, heatOn:0, heatOff:0}));
+  const sums = Array.from({length: config.count}, () => ({int:0, intN:0, ext:0, extN:0, rr:0, n:0, rInt:0, rExt:0, rIntN:0, rExtN:0, heatOn:0, heatOff:0}));
   for (const r of rows){
     const k = config.keyFn(r.date);
     if (k < 0 || k >= config.count) continue;
-    sums[k].int += r.t_int; sums[k].n++;
+    sums[k].n++;
+    if (r.t_int !== null){ sums[k].int += r.t_int; sums[k].intN++; }
     if (r.t_ext !== null){ sums[k].ext += r.t_ext; sums[k].extN++; }
     sums[k].rr += r.rr1;
     sums[k].heatOn += r.boiler_on; sums[k].heatOff += r.boiler_off;
-    if (r.rateInt !== null && r.rateInt !== undefined){ sums[k].rInt += r.rateInt; sums[k].rn++; }
-    if (r.rateExt !== null && r.rateExt !== undefined){ sums[k].rExt += r.rateExt; }
+    if (r.rateInt !== null && r.rateInt !== undefined){ sums[k].rInt += r.rateInt; sums[k].rIntN++; }
+    if (r.rateExt !== null && r.rateExt !== undefined){ sums[k].rExt += r.rateExt; sums[k].rExtN++; }
   }
   return sums.map(s => ({
-    t_int: s.n ? s.int/s.n : null,
+    t_int: s.intN ? s.int/s.intN : null,
     t_ext: s.extN ? s.ext/s.extN : null,
     rr1: s.rr,
     n: s.n,
-    rateInt: s.rn ? s.rInt/s.rn : null,
-    rateExt: s.rn ? s.rExt/s.rn : null,
+    rateInt: s.rIntN ? s.rInt/s.rIntN : null,
+    rateExt: s.rExtN ? s.rExt/s.rExtN : null,
     heatPct: (s.heatOn+s.heatOff) > 0 ? (s.heatOn/(s.heatOn+s.heatOff)*100) : 0
   }));
 }
@@ -513,6 +573,82 @@ function dateTooltipTitle(context){
   return d.toLocaleDateString('fr-FR', {month:'long', year:'numeric'});
 }
 
+// ---------- Echelle par saison, calculee automatiquement a partir des valeurs deja enregistrees ----------
+// (min/max reellement observes pour la saison, +/- 1 degre de marge). Recalculee a chaque
+// chargement des donnees (cf. buildAllRows). Repli generique si aucune donnee pour une saison donnee.
+const SEASON_FALLBACK = { temp: {min:0, max:40}, gap: {min:-5, max:10}, rate: {min:-3, max:3} };
+let seasonScales = {};
+let rainScaleByType = {};
+
+function getSeasonName(date){
+  const m = date.getMonth(); // 0=janvier
+  if (m === 11 || m === 0 || m === 1) return 'hiver';
+  if (m >= 2 && m <= 4) return 'printemps';
+  if (m >= 5 && m <= 7) return 'ete';
+  return 'automne';
+}
+
+function computeSeasonScales(rows){
+  const groups = {};
+  for (const r of rows){
+    const season = getSeasonName(r.date);
+    if (!groups[season]) groups[season] = {
+      tempMin: Infinity, tempMax: -Infinity,
+      gapMin: Infinity, gapMax: -Infinity,
+      rateMin: Infinity, rateMax: -Infinity
+    };
+    const g = groups[season];
+    if (r.t_int !== null){ g.tempMin = Math.min(g.tempMin, r.t_int); g.tempMax = Math.max(g.tempMax, r.t_int); }
+    if (r.t_ext !== null){ g.tempMin = Math.min(g.tempMin, r.t_ext); g.tempMax = Math.max(g.tempMax, r.t_ext); }
+    if (r.gap !== null){ g.gapMin = Math.min(g.gapMin, r.gap); g.gapMax = Math.max(g.gapMax, r.gap); }
+    if (r.rateInt !== null && r.rateInt !== undefined){ g.rateMin = Math.min(g.rateMin, r.rateInt); g.rateMax = Math.max(g.rateMax, r.rateInt); }
+    if (r.rateExt !== null && r.rateExt !== undefined){ g.rateMin = Math.min(g.rateMin, r.rateExt); g.rateMax = Math.max(g.rateMax, r.rateExt); }
+  }
+  const result = {};
+  for (const season in groups){
+    const g = groups[season];
+    result[season] = {
+      temp: g.tempMin===Infinity ? null : { min: Math.floor(g.tempMin)-1, max: Math.ceil(g.tempMax)+1 },
+      gap:  g.gapMin===Infinity  ? null : { min: Math.floor(g.gapMin)-1,  max: Math.ceil(g.gapMax)+1 },
+      rate: g.rateMin===Infinity ? null : { min: Math.floor(g.rateMin*2)/2 - 0.5, max: Math.ceil(g.rateMax*2)/2 + 0.5 }
+    };
+  }
+  return result;
+}
+
+function getSeasonScale(date, kind){
+  const s = seasonScales[getSeasonName(date)];
+  return (s && s[kind]) || SEASON_FALLBACK[kind];
+}
+
+function computeRainScales(rows){
+  // Plafond de pluie stable par type de periode (jour/semaine/mois/annee), calcule en rejouant
+  // chaque vraie periode historique de ce type et en prenant le maximum reellement atteint dans
+  // un seul bucket -- pas une simple somme globale, une vraie borne "pire cas deja observe".
+  const result = {};
+  if (!rows.length) return result;
+  const minDate = rows[0].date, maxDate = rows[rows.length-1].date;
+  for (const t of ['day','week','month','year']){
+    let cursor = getPeriodBounds(t, minDate).start;
+    let overallMax = 0;
+    let guard = 0;
+    while (cursor <= maxDate && guard < 3000){
+      guard++;
+      const bounds = getPeriodBounds(t, cursor);
+      const periodRows = rows.filter(r => r.date >= bounds.start && r.date < bounds.end);
+      if (periodRows.length){
+        const config = getBucketConfig(t, bounds.start);
+        const buckets = aggregateBucketed(periodRows, config);
+        const localMax = Math.max(0, ...buckets.map(b=>b.rr1||0));
+        if (localMax > overallMax) overallMax = localMax;
+      }
+      cursor = (t==='day') ? addDays(bounds.start,1) : (t==='week') ? addDays(bounds.start,7) : (t==='month') ? addMonths(bounds.start,1) : addYears(bounds.start,1);
+    }
+    result[t] = Math.max(2, Math.ceil(overallMax * 1.15));
+  }
+  return result;
+}
+
 // ---------- Rendu ----------
 function render(){
   document.querySelectorAll('.period-tabs .tab').forEach(b => b.classList.toggle('active', b.dataset.type === periodType));
@@ -542,11 +678,12 @@ function render(){
   }
 
   renderStats(rowsInPeriod);
+  renderMinMax(rowsInPeriod);
   renderDayNight(rowsInPeriod);
-  renderHourlyProfile(rowsInPeriod);
-  renderTempChart(labels, cur, prev);
-  renderRateChart(labels, cur, prev);
-  renderGapChart(labels, cur, prev, rowsInPeriod, config);
+  renderHourlyProfile(rowsInPeriod, bounds);
+  renderTempChart(labels, cur, prev, bounds);
+  renderRateChart(labels, cur, prev, bounds);
+  renderGapChart(labels, cur, prev, rowsInPeriod, config, bounds);
   renderAnomalyLists(rowsInPeriod);
 }
 
@@ -598,15 +735,17 @@ function renderDayNight(rows){
 }
 
 let chartHourly;
-function renderHourlyProfile(rows){
-  const sums = Array.from({length:24}, () => ({int:0, ext:0, n:0, extN:0}));
+function renderHourlyProfile(rows, seasonBounds){
+  const scale = getSeasonScale(seasonBounds.start, 'temp');
+  const sums = Array.from({length:24}, () => ({int:0, ext:0, n:0, intN:0, extN:0}));
   for (const r of rows){
     const h = r.date.getHours();
-    sums[h].int += r.t_int; sums[h].n++;
+    sums[h].n++;
+    if (r.t_int !== null){ sums[h].int += r.t_int; sums[h].intN++; }
     if (r.t_ext !== null){ sums[h].ext += r.t_ext; sums[h].extN++; }
   }
   const labels = Array.from({length:24}, (_,h) => String(h).padStart(2,'0')+'h');
-  const intAvg = sums.map(s => s.n ? s.int/s.n : null);
+  const intAvg = sums.map(s => s.intN ? s.int/s.intN : null);
   const extAvg = sums.map(s => s.extN ? s.ext/s.extN : null);
 
   if (chartHourly) chartHourly.destroy();
@@ -623,18 +762,42 @@ function renderHourlyProfile(rows){
       responsive:true, maintainAspectRatio:false, interaction:{mode:'index', intersect:false},
       scales:{
         x:{ticks:{color:'#8b93a1'}, grid:{color:'#2b323d'}},
-        y:{ticks:{color:'#8b93a1'}, grid:{color:'#2b323d'}, title:{display:true, text:'°C', color:'#8b93a1'}}
+        y:{ticks:{color:'#8b93a1'}, grid:{color:'#2b323d'}, title:{display:true, text:'°C', color:'#8b93a1'}, min: scale.min, max: scale.max}
       },
       plugins:{legend:{labels:{color:'#e9e6dd'}}}
     }
   });
 }
 
+function renderMinMax(rows){
+  const grid = document.getElementById('minmax-grid');
+  function extremes(field){
+    let min = null, minDate = null, max = null, maxDate = null;
+    for (const r of rows){
+      const v = r[field];
+      if (v === null || v === undefined) continue;
+      if (min === null || v < min){ min = v; minDate = r.date; }
+      if (max === null || v > max){ max = v; maxDate = r.date; }
+    }
+    return { min, minDate, max, maxDate };
+  }
+  const intX = extremes('t_int');
+  const extX = extremes('t_ext');
+  function dTxt(d){ return d ? d.toLocaleString('fr-FR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : ''; }
+  const cards = [
+    ['Min intérieur', intX.min===null ? '—' : intX.min.toFixed(1)+'°C', dTxt(intX.minDate)],
+    ['Max intérieur', intX.max===null ? '—' : intX.max.toFixed(1)+'°C', dTxt(intX.maxDate)],
+    ['Min extérieur', extX.min===null ? '—' : extX.min.toFixed(1)+'°C', dTxt(extX.minDate)],
+    ['Max extérieur', extX.max===null ? '—' : extX.max.toFixed(1)+'°C', dTxt(extX.maxDate)]
+  ];
+  grid.innerHTML = cards.map(([lbl,val,date]) => `<div class="stat-card"><div class="val">${val}</div><div class="lbl">${lbl}${date ? ' — '+date : ''}</div></div>`).join('');
+}
+
 function renderStats(rows){
   const grid = document.getElementById('stat-grid');
   if (!rows.length){ grid.innerHTML = '<div class="stat-card"><div class="val">—</div><div class="lbl">Aucune donnée sur cette période</div></div>'; return; }
   const avg = arr => arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : null;
-  const avgInt = avg(rows.map(r=>r.t_int));
+  const avgInt = avg(rows.map(r=>r.t_int).filter(v=>v!==null));
   const avgExt = avg(rows.map(r=>r.t_ext).filter(v=>v!==null));
   const avgGap = avg(rows.map(r=>r.gap).filter(v=>v!==null));
   const totalRain = rows.reduce((a,r)=>a+r.rr1,0);
@@ -645,7 +808,7 @@ function renderStats(rows){
   const coldCount = rows.filter(r=>r.anomalyKind==='froide').length;
 
   const cards = [
-    ['Temp. intérieure moy.', avgInt.toFixed(1)+'°C'],
+    ['Temp. intérieure moy.', avgInt===null ? '—' : avgInt.toFixed(1)+'°C'],
     ['Temp. extérieure moy.', avgExt===null ? '—' : avgExt.toFixed(1)+'°C'],
     ['Écart moyen', avgGap===null ? '—' : (avgGap>=0?'+':'')+avgGap.toFixed(1)+'°'],
     ['Pluie cumulée', totalRain.toFixed(1)+' mm'],
@@ -656,11 +819,18 @@ function renderStats(rows){
   grid.innerHTML = cards.map(([lbl,val]) => `<div class="stat-card"><div class="val">${val}</div><div class="lbl">${lbl}</div></div>`).join('');
 }
 
-function renderTempChart(labels, cur, prev){
+function renderTempChart(labels, cur, prev, seasonBounds){
   if (chartTemp) chartTemp.destroy();
+  const scale = getSeasonScale(seasonBounds.start, 'temp');
+  const rainMax = rainScaleByType[periodType] || 10;
+  const trendWindow = periodType==='day' ? 4 : periodType==='week' ? 48 : periodType==='month' ? 7 : 3;
+  const intTrend = movingAverage(cur.map(p=>p.t_int), trendWindow);
+  const extTrend = movingAverage(cur.map(p=>p.t_ext), trendWindow);
   const datasets = [
     { label:'Intérieur', data: cur.map(p=>p.t_int), borderColor:'#e0a34e', backgroundColor:'transparent', pointRadius:0, borderWidth:1.6, spanGaps:true },
     { label:'Extérieur', data: cur.map(p=>p.t_ext), borderColor:'#4fa8b0', backgroundColor:'transparent', pointRadius:0, borderWidth:1.6, spanGaps:true },
+    { label:'Tendance intérieur', data: intTrend, borderColor:'#f5c98a', borderDash:[6,4], backgroundColor:'transparent', pointRadius:0, borderWidth:1.8, spanGaps:true, hidden:true },
+    { label:'Tendance extérieur', data: extTrend, borderColor:'#9adfe4', borderDash:[6,4], backgroundColor:'transparent', pointRadius:0, borderWidth:1.8, spanGaps:true, hidden:true },
     { label:'Pluie', data: cur.map(p=>p.rr1), borderColor:'#6d7ea8', backgroundColor:'rgba(109,126,168,0.25)', pointRadius:0, borderWidth:1, yAxisID:'y1', type:'bar' },
     { label:'Chauffage actif', data: cur.map(p=>p.heatPct), borderColor:'#c9515a', backgroundColor:'rgba(201,81,90,0.25)', pointRadius:0, borderWidth:1, yAxisID:'y2', type:'bar' }
   ];
@@ -675,8 +845,8 @@ function renderTempChart(labels, cur, prev){
       responsive:true, maintainAspectRatio:false, interaction:{mode:'index', intersect:false},
       scales:{
         x:{ticks:{color:'#8b93a1', maxTicksLimit:14, autoSkip:true}, grid:{color:'#2b323d'}},
-        y:{ticks:{color:'#8b93a1'}, grid:{color:'#2b323d'}, title:{display:true, text:'°C', color:'#8b93a1'}},
-        y1:{position:'right', ticks:{color:'#8b93a1'}, grid:{display:false}, title:{display:true, text:'mm', color:'#8b93a1'}},
+        y:{ticks:{color:'#8b93a1'}, grid:{color:'#2b323d'}, title:{display:true, text:'°C', color:'#8b93a1'}, min: scale.min, max: scale.max},
+        y1:{type:'logarithmic', position:'right', ticks:{color:'#8b93a1'}, grid:{display:false}, title:{display:true, text:'mm (log)', color:'#8b93a1'}, min:0.1, max: rainMax},
         y2:{display:false, min:0, max:100}
       },
       plugins:{
@@ -698,8 +868,9 @@ function renderTempChart(labels, cur, prev){
 }
 
 let chartRate;
-function renderRateChart(labels, cur, prev){
+function renderRateChart(labels, cur, prev, seasonBounds){
   if (chartRate) chartRate.destroy();
+  const scale = getSeasonScale(seasonBounds.start, 'rate');
   // Le taux brut point-a-point est tres bruite (bruit de mesure amplifie par la derivee) :
   // on affiche une version lissee (moyenne glissante), bien plus lisible.
   const smoothWindow = periodType==='day' ? 3 : periodType==='week' ? 5 : periodType==='month' ? 3 : 2;
@@ -721,7 +892,7 @@ function renderRateChart(labels, cur, prev){
       responsive:true, maintainAspectRatio:false, interaction:{mode:'index', intersect:false},
       scales:{
         x:{ticks:{color:'#8b93a1', maxTicksLimit:14}, grid:{color:'#2b323d'}},
-        y:{ticks:{color:'#8b93a1'}, grid:{color:'#2b323d'}, title:{display:true, text:'°C/h (lissé)', color:'#8b93a1'}}
+        y:{ticks:{color:'#8b93a1'}, grid:{color:'#2b323d'}, title:{display:true, text:'°C/h (lissé)', color:'#8b93a1'}, min: scale.min, max: scale.max}
       },
       plugins:{legend:{labels:{color:'#e9e6dd'}}, tooltip:{callbacks:{
         title: dateTooltipTitle,
@@ -736,10 +907,11 @@ function renderRateChart(labels, cur, prev){
   });
 }
 
-function renderGapChart(labels, cur, prev, rowsInPeriod, config){
+function renderGapChart(labels, cur, prev, rowsInPeriod, config, seasonBounds){
   if (chartGap) chartGap.destroy();
+  const scale = getSeasonScale(seasonBounds.start, 'gap');
   const gapArr = cur.map(p => (p.t_int!==null && p.t_ext!==null) ? (p.t_int-p.t_ext) : null);
-  const trendWindow = periodType==='day' ? 4 : periodType==='week' ? 8 : periodType==='month' ? 3 : 2;
+  const trendWindow = periodType==='day' ? 4 : periodType==='week' ? 48 : periodType==='month' ? 7 : 3;
   const trend = movingAverage(gapArr, trendWindow);
 
   // Place les anomalies (calculees sur les mesures brutes) sur le meme axe de buckets que le reste du graphique,
@@ -761,7 +933,7 @@ function renderGapChart(labels, cur, prev, rowsInPeriod, config){
 
   const datasets = [
     { label:'Écart (int - ext)', data: gapArr, borderColor:'#8b93a1', backgroundColor:'transparent', pointRadius:0, borderWidth:1.4, spanGaps:true },
-    { label:'Tendance', data: trend, borderColor:'#e9e6dd', borderDash:[5,4], backgroundColor:'transparent', pointRadius:0, borderWidth:1.4, spanGaps:true },
+    { label:'Tendance', data: trend, borderColor:'#e9e6dd', borderDash:[5,4], backgroundColor:'transparent', pointRadius:0, borderWidth:1.4, spanGaps:true, hidden:true },
     { label:'Anomalie chaude', data: hotDots, dates: hotDates, borderColor:'#d9614f', backgroundColor:'#d9614f', pointRadius:4, pointHoverRadius:6, showLine:false },
     { label:'Anomalie froide', data: coldDots, dates: coldDates, borderColor:'#5f8fd9', backgroundColor:'#5f8fd9', pointRadius:4, pointHoverRadius:6, showLine:false }
   ];
@@ -776,7 +948,7 @@ function renderGapChart(labels, cur, prev, rowsInPeriod, config){
       responsive:true, maintainAspectRatio:false, interaction:{mode:'index', intersect:false},
       scales:{
         x:{ticks:{color:'#8b93a1', maxTicksLimit:14}, grid:{color:'#2b323d'}},
-        y:{ticks:{color:'#8b93a1'}, grid:{color:'#2b323d'}, title:{display:true, text:'°C', color:'#8b93a1'}}
+        y:{ticks:{color:'#8b93a1'}, grid:{color:'#2b323d'}, title:{display:true, text:'°C', color:'#8b93a1'}, min: scale.min, max: scale.max}
       },
       plugins:{
         legend:{labels:{color:'#e9e6dd'}},

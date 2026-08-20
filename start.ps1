@@ -31,7 +31,7 @@ function Get-DefaultConfig {
     }
 }
 
-function Load-Config {
+function Get-Config {
     if (Test-Path $ConfigPath) {
         return Get-Content $ConfigPath -Raw | ConvertFrom-Json
     }
@@ -44,21 +44,21 @@ function Save-Config($cfg) {
     $cfg | ConvertTo-Json -Depth 10 | Set-Content $ConfigPath -Encoding UTF8
 }
 
-$Global:Config = Load-Config
+$Global:Config = Get-Config
 $Global:MFToken = $null
 $Global:MFTokenExpires = 0
 
-function Now-Unix {
+function Get-UnixTime {
     [int][DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 }
 
-function Log($msg) {
+function Write-Log($msg) {
     Write-Host "[$((Get-Date).ToString('HH:mm:ss'))] $msg"
 }
 
 # ---------- Cache helpers ----------
 # Cache format: { "points": { "<timestamp>": { ...fields... }, ... }, "last_update": <unix> }
-function Load-Cache($path) {
+function Get-Cache($path) {
     if (Test-Path $path) {
         $raw = Get-Content $path -Raw
         if ($raw.Trim().Length -gt 0) {
@@ -86,28 +86,28 @@ function Save-Cache($path, $cache) {
 }
 
 function Merge-Points($cache, $newPointsHashtable) {
-    # A ce stade .points est TOUJOURS un Hashtable (garanti par Load-Cache) : simple fusion directe.
+    # A ce stade .points est TOUJOURS un Hashtable (garanti par Get-Cache) : simple fusion directe.
     foreach ($k in $newPointsHashtable.Keys) { $cache.points["$k"] = $newPointsHashtable[$k] }
     return $cache
 }
 
 # ---------- Meteo-France ----------
 function Get-MeteoFranceToken {
-    if ($Global:MFToken -and (Now-Unix) -lt $Global:MFTokenExpires) { return $Global:MFToken }
+    if ($Global:MFToken -and (Get-UnixTime) -lt $Global:MFTokenExpires) { return $Global:MFToken }
     $resp = Invoke-RestMethod -Uri "https://portail-api.meteofrance.fr/token" -Method Post `
         -Headers @{ Authorization = "Basic $($Global:Config.meteofrance_app_id)" } `
         -Body @{ grant_type = "client_credentials" }
     $Global:MFToken = $resp.access_token
-    $Global:MFTokenExpires = (Now-Unix) + 3500
+    $Global:MFTokenExpires = (Get-UnixTime) + 3500
     return $Global:MFToken
 }
 
-function Fetch-MeteoFranceRecentViaDPObs([int]$sinceUnix) {
+function Get-MeteoFranceRecentViaDPObs([int]$sinceUnix) {
     # DPClim a un delai de consolidation (~1-2h). Pour combler ce delai, on interroge
     # DPObs (temps reel) heure par heure entre le dernier point connu et maintenant.
     $token = Get-MeteoFranceToken
     $station = $Global:Config.meteofrance_station_id
-    $endUnix = Now-Unix
+    $endUnix = Get-UnixTime
     $points = @{}
     $cursor = [Math]::Floor($sinceUnix / 3600) * 3600  # cale sur l'heure ronde
     $calls = 0
@@ -123,31 +123,31 @@ function Fetch-MeteoFranceRecentViaDPObs([int]$sinceUnix) {
                 if ($ts -ge $sinceUnix) {
                     $tCelsius = [Math]::Round([double]$entry.t - 273.15, 1)
                     $points["$ts"] = @{ t_ext = $tCelsius; rr1 = 0 }
-                    Log "DEBUG [MeteoFrance/DPObs] point recupere pour $dateParam -> $tCelsius C"
+                    Write-Log "DEBUG [MeteoFrance/DPObs] point recupere pour $dateParam -> $tCelsius C"
                 }
             }
         } catch {
-            Log "DEBUG [MeteoFrance/DPObs] rien pour $dateParam ($($_.Exception.Message))"
+            Write-Log "DEBUG [MeteoFrance/DPObs] rien pour $dateParam ($($_.Exception.Message))"
         }
         $cursor += 3600
     }
     return $points
 }
 
-function Fetch-MeteoFranceSince([int]$sinceUnix) {
+function Get-MeteoFranceSince([int]$sinceUnix) {
     $token = Get-MeteoFranceToken
     $station = $Global:Config.meteofrance_station_id
     $startDate = ([DateTimeOffset]::FromUnixTimeSeconds($sinceUnix)).UtcDateTime.ToString("yyyy-MM-ddTHH:00:00Z")
     # DPClim n'accepte pas une date de fin future : on plafonne a "maintenant - 2h" par securite
-    $endUnix = (Now-Unix) - 7200
-    Log "DEBUG [MeteoFrance] since=$sinceUnix ($startDate) endUnix=$endUnix"
-    if ($endUnix -le $sinceUnix) { Log "DEBUG [MeteoFrance] fenetre vide, rien a demander"; return @{} }
+    $endUnix = (Get-UnixTime) - 7200
+    Write-Log "DEBUG [MeteoFrance] since=$sinceUnix ($startDate) endUnix=$endUnix"
+    if ($endUnix -le $sinceUnix) { Write-Log "DEBUG [MeteoFrance] fenetre vide, rien a demander"; return @{} }
     $endDate = ([DateTimeOffset]::FromUnixTimeSeconds($endUnix)).UtcDateTime.ToString("yyyy-MM-ddTHH:00:00Z")
 
     $cmdUrl = "https://public-api.meteofrance.fr/public/DPClim/v1/commande-station/horaire?id-station=$station&date-deb-periode=$startDate&date-fin-periode=$endDate"
-    Log "DEBUG [MeteoFrance] commande: $cmdUrl"
+    Write-Log "DEBUG [MeteoFrance] commande: $cmdUrl"
     $cmdResp = Invoke-RestMethod -Uri $cmdUrl -Headers @{ Authorization = "Bearer $token" }
-    Log "DEBUG [MeteoFrance] reponse commande: $($cmdResp | ConvertTo-Json -Depth 5 -Compress)"
+    Write-Log "DEBUG [MeteoFrance] reponse commande: $($cmdResp | ConvertTo-Json -Depth 5 -Compress)"
     $idCmde = $cmdResp.elaboreProduitAvecDemandeResponse.return
 
     $csv = $null
@@ -157,12 +157,12 @@ function Fetch-MeteoFranceSince([int]$sinceUnix) {
             $csv = Invoke-RestMethod -Uri "https://public-api.meteofrance.fr/public/DPClim/v1/commande/fichier?id-cmde=$idCmde" -Headers @{ Authorization = "Bearer $token" }
             if ($csv) { break }
         } catch {
-            Log "DEBUG [MeteoFrance] tentative $i fichier pas pret: $($_.Exception.Message)"
+            Write-Log "DEBUG [MeteoFrance] tentative $i fichier pas pret: $($_.Exception.Message)"
             continue
         }
     }
     if (-not $csv) { throw "Fichier DPClim jamais pret (id-cmde $idCmde)" }
-    Log "DEBUG [MeteoFrance] CSV recu, longueur=$($csv.Length) caracteres, debut: $($csv.Substring(0, [Math]::Min(200,$csv.Length)))"
+    Write-Log "DEBUG [MeteoFrance] CSV recu, longueur=$($csv.Length) caracteres, debut: $($csv.Substring(0, [Math]::Min(200,$csv.Length)))"
 
     $lines = $csv -split "`n" | Where-Object { $_.Trim().Length -gt 0 }
     $header = $lines[0] -split ";"
@@ -182,7 +182,7 @@ function Fetch-MeteoFranceSince([int]$sinceUnix) {
             }
         }
     }
-    Log "DEBUG [MeteoFrance] $($points.Count) points parses sur $($lines.Count - 1) lignes"
+    Write-Log "DEBUG [MeteoFrance] $($points.Count) points parses sur $($lines.Count - 1) lignes"
     return $points
 }
 
@@ -195,7 +195,7 @@ function Get-NetatmoAuthUrl {
     return "https://api.netatmo.com/oauth2/authorize?client_id=$($cfg.netatmo_client_id)&redirect_uri=$encRedirect&scope=$scope&state=$state"
 }
 
-function Exchange-NetatmoCode([string]$code) {
+function Invoke-NetatmoTokenExchange([string]$code) {
     $cfg = $Global:Config
     $resp = Invoke-RestMethod -Uri "https://api.netatmo.com/oauth2/token" -Method Post -Body @{
         grant_type    = "authorization_code"
@@ -207,14 +207,14 @@ function Exchange-NetatmoCode([string]$code) {
     }
     $cfg.netatmo_access_token = $resp.access_token
     $cfg.netatmo_refresh_token = $resp.refresh_token
-    $cfg.netatmo_token_expires = (Now-Unix) + $resp.expires_in
+    $cfg.netatmo_token_expires = (Get-UnixTime) + $resp.expires_in
     Save-Config $cfg
     $Global:Config = $cfg
 }
 
-function Ensure-NetatmoToken {
+function Get-NetatmoToken {
     $cfg = $Global:Config
-    if ((Now-Unix) -lt ($cfg.netatmo_token_expires - 60)) { return $cfg.netatmo_access_token }
+    if ((Get-UnixTime) -lt ($cfg.netatmo_token_expires - 60)) { return $cfg.netatmo_access_token }
     if (-not $cfg.netatmo_refresh_token) { throw "Netatmo non connecte. Passe par /auth/netatmo/start d'abord." }
     $resp = Invoke-RestMethod -Uri "https://api.netatmo.com/oauth2/token" -Method Post -Body @{
         grant_type    = "refresh_token"
@@ -224,16 +224,16 @@ function Ensure-NetatmoToken {
     }
     $cfg.netatmo_access_token = $resp.access_token
     $cfg.netatmo_refresh_token = $resp.refresh_token
-    $cfg.netatmo_token_expires = (Now-Unix) + $resp.expires_in
+    $cfg.netatmo_token_expires = (Get-UnixTime) + $resp.expires_in
     Save-Config $cfg
     $Global:Config = $cfg
     return $cfg.netatmo_access_token
 }
 
-function Ensure-NetatmoDevice {
+function Initialize-NetatmoDevice {
     $cfg = $Global:Config
     if ($cfg.netatmo_device_id -and $cfg.netatmo_module_id) { return }
-    $token = Ensure-NetatmoToken
+    $token = Get-NetatmoToken
     $resp = Invoke-RestMethod -Uri "https://api.netatmo.com/api/getthermostatsdata" -Headers @{ Authorization = "Bearer $token" }
     $device = $resp.body.devices[0]
     $module = $device.modules[0]
@@ -243,15 +243,15 @@ function Ensure-NetatmoDevice {
     $Global:Config = $cfg
 }
 
-function Fetch-NetatmoRecentFine([int]$sinceUnix) {
+function Get-NetatmoRecentFine([int]$sinceUnix) {
     # Complement a grain fin (scale=max) sur une petite fenetre recente seulement,
     # pour voir si des mesures plus recentes que le pas 30min sont deja disponibles.
     # Sans risque d'ecrasement : les timestamps "max" ne collisionnent quasiment jamais
     # avec les timestamps 30min deja en cache (cle differente = simple ajout).
-    Ensure-NetatmoDevice
+    Initialize-NetatmoDevice
     $cfg = $Global:Config
-    $token = Ensure-NetatmoToken
-    $endUnix = Now-Unix
+    $token = Get-NetatmoToken
+    $endUnix = Get-UnixTime
     if ($endUnix -le $sinceUnix) { return @{} }
     $points = @{}
     try {
@@ -281,26 +281,26 @@ function Fetch-NetatmoRecentFine([int]$sinceUnix) {
             $val = $prop.Value
             $points[$prop.Name] = @{ t_int = $val[0]; sp_temp = $val[1]; boiler_on = $val[2]; boiler_off = $val[3] }
         }
-        Log "DEBUG [Netatmo/fin] $($points.Count) point(s) recuperes en scale=max sur la fenetre recente"
+        Write-Log "DEBUG [Netatmo/fin] $($points.Count) point(s) recuperes en scale=max sur la fenetre recente"
     } catch {
-        Log "DEBUG [Netatmo/fin] echec: $($_.Exception.Message)"
+        Write-Log "DEBUG [Netatmo/fin] echec: $($_.Exception.Message)"
     }
     return $points
 }
 
-function Fetch-NetatmoSince([int]$sinceUnix) {
-    Ensure-NetatmoDevice
+function Get-NetatmoSince([int]$sinceUnix) {
+    Initialize-NetatmoDevice
     $cfg = $Global:Config
-    $endUnix = Now-Unix
-    Log "DEBUG [Netatmo] device_id=$($cfg.netatmo_device_id) module_id=$($cfg.netatmo_module_id) since=$sinceUnix end=$endUnix"
-    if ($endUnix -le $sinceUnix) { Log "DEBUG [Netatmo] fenetre vide"; return @{} }
+    $endUnix = Get-UnixTime
+    Write-Log "DEBUG [Netatmo] device_id=$($cfg.netatmo_device_id) module_id=$($cfg.netatmo_module_id) since=$sinceUnix end=$endUnix"
+    if ($endUnix -le $sinceUnix) { Write-Log "DEBUG [Netatmo] fenetre vide"; return @{} }
 
     $points = @{}
     $cursor = $sinceUnix
     $safety = 0
     while ($cursor -lt $endUnix -and $safety -lt 200) {
         $safety++
-        $token = Ensure-NetatmoToken
+        $token = Get-NetatmoToken
         $resp = Invoke-RestMethod -Uri "https://api.netatmo.com/api/getmeasure" -Headers @{ Authorization = "Bearer $token" } -Body @{
             device_id  = $cfg.netatmo_device_id
             module_id  = $cfg.netatmo_module_id
@@ -322,15 +322,15 @@ function Fetch-NetatmoSince([int]$sinceUnix) {
                 $entries += [PSCustomObject]@{ Name = [string]$key; Value = $resp.body[$key] }
             }
         } elseif ($resp.body -is [System.Array]) {
-            Log "DEBUG [Netatmo] body est un tableau, contenu brut: $($resp.body | ConvertTo-Json -Depth 8 -Compress)"
+            Write-Log "DEBUG [Netatmo] body est un tableau, contenu brut: $($resp.body | ConvertTo-Json -Depth 8 -Compress)"
         } else {
             $entries = @($resp.body.PSObject.Properties)
         }
         $count = $entries.Count
-        Log "DEBUG [Netatmo] page depuis $cursor : $count entrees"
+        Write-Log "DEBUG [Netatmo] page depuis $cursor : $count entrees"
         if ($count -gt 0) {
             $sampleNames = ($entries | Select-Object -First 10 | ForEach-Object { $_.Name }) -join ', '
-            Log "DEBUG [Netatmo] noms bruts recus: $sampleNames"
+            Write-Log "DEBUG [Netatmo] noms bruts recus: $sampleNames"
         }
         if ($count -eq 0) { break }
 
@@ -352,11 +352,11 @@ function Fetch-NetatmoSince([int]$sinceUnix) {
         if ($maxTs -le $cursor) { break }        # garde-fou anti boucle infinie
         $cursor = $maxTs + 1
     }
-    Log "DEBUG [Netatmo] $($points.Count) points parses au total ($safety page(s))"
+    Write-Log "DEBUG [Netatmo] $($points.Count) points parses au total ($safety page(s))"
     return $points
 }
 
-function Report-Gaps($cache, [string]$label, [int]$thresholdMin) {
+function Write-GapReport($cache, [string]$label, [int]$thresholdMin) {
     try {
         if (-not $cache.points) { return }
         $keys = @()
@@ -373,13 +373,13 @@ function Report-Gaps($cache, [string]$label, [int]$thresholdMin) {
                 $gapsFound++
                 $from = [DateTimeOffset]::FromUnixTimeSeconds($keys[$i-1]).ToLocalTime().ToString("dd/MM HH:mm")
                 $to = [DateTimeOffset]::FromUnixTimeSeconds($keys[$i]).ToLocalTime().ToString("dd/MM HH:mm")
-                Log "TROU DETECTE [$label] entre $from et $to (${diffMin} min sans donnee)"
+                Write-Log "TROU DETECTE [$label] entre $from et $to (${diffMin} min sans donnee)"
             }
         }
-        if ($gapsFound -eq 0) { Log "Aucun trou de plus de $thresholdMin min detecte dans le cache $label." }
-        else { Log "$gapsFound trou(s) detecte(s) au total dans le cache $label." }
+        if ($gapsFound -eq 0) { Write-Log "Aucun trou de plus de $thresholdMin min detecte dans le cache $label." }
+        else { Write-Log "$gapsFound trou(s) detecte(s) au total dans le cache $label." }
     } catch {
-        Log "DEBUG [$label] Report-Gaps a echoue (diagnostic seulement, sans impact sur les donnees): $($_.Exception.Message)"
+        Write-Log "DEBUG [$label] Write-GapReport a echoue (diagnostic seulement, sans impact sur les donnees): $($_.Exception.Message)"
     }
 }
 
@@ -450,16 +450,16 @@ while ($Listener.IsListening) {
             "/auth/netatmo/callback" {
                 $code = $req.QueryString["code"]
                 if (-not $code) { Send-Json $ctx @{ error = "pas de code recu" } 400; break }
-                Exchange-NetatmoCode $code
+                Invoke-NetatmoTokenExchange $code
                 Send-Redirect $ctx $BaseUrl
             }
 
             "/api/refresh/netatmo" {
-                Log "=== Rafraichissement Netatmo demande ==="
+                Write-Log "=== Rafraichissement Netatmo demande ==="
                 try {
-                    $cache = Load-Cache $NetatmoCachePath
+                    $cache = Get-Cache $NetatmoCachePath
                     $since = if ($cache.last_update -gt 0) { $cache.last_update } else { [int][DateTimeOffset]::Parse("2026-07-01").ToUnixTimeSeconds() }
-                    $newPoints = Fetch-NetatmoSince $since
+                    $newPoints = Get-NetatmoSince $since
                     $cache = Merge-Points $cache $newPoints
                     if ($newPoints.Count -gt 0) {
                         $maxTs = ($newPoints.Keys | ForEach-Object { [int]$_ } | Measure-Object -Maximum).Maximum
@@ -469,33 +469,33 @@ while ($Listener.IsListening) {
                     # redemandera exactement la meme fenetre (elargie par le temps ecoule), au lieu de
                     # se caler sur "maintenant" et rater le prochain releve Netatmo (toutes les 30 min).
                     Save-Cache $NetatmoCachePath $cache
-                    Report-Gaps $cache "Netatmo" 40
+                    Write-GapReport $cache "Netatmo" 40
 
                     # Complement grain fin sur les 2 dernieres heures, sans ecraser l'existant
                     $existingKeys = @{}
                     if ($cache.points) { $cache.points.PSObject.Properties | ForEach-Object { $existingKeys[$_.Name] = $true } }
-                    $fineRaw = Fetch-NetatmoRecentFine ((Now-Unix) - 7200)
+                    $fineRaw = Get-NetatmoRecentFine ((Get-UnixTime) - 7200)
                     $fineNew = @{}
                     foreach ($k in $fineRaw.Keys) { if (-not $existingKeys.ContainsKey($k)) { $fineNew[$k] = $fineRaw[$k] } }
                     if ($fineNew.Count -gt 0) {
-                        Log "DEBUG [Netatmo/fin] $($fineNew.Count) point(s) reellement nouveau(x) ajoutes"
+                        Write-Log "DEBUG [Netatmo/fin] $($fineNew.Count) point(s) reellement nouveau(x) ajoutes"
                         $cache = Merge-Points $cache $fineNew
                         Save-Cache $NetatmoCachePath $cache
                     }
 
                     Send-Json $ctx @{ ok = $true; new_points = ($newPoints.Count + $fineNew.Count) }
                 } catch {
-                    Log "ERREUR [Netatmo]: $($_.Exception.Message)"
+                    Write-Log "ERREUR [Netatmo]: $($_.Exception.Message)"
                     Send-Json $ctx @{ error = "[Netatmo] $($_.Exception.Message)" } 500
                 }
             }
 
             "/api/refresh/meteofrance" {
-                Log "=== Rafraichissement MeteoFrance demande ==="
+                Write-Log "=== Rafraichissement MeteoFrance demande ==="
                 try {
-                    $cache = Load-Cache $MeteoCachePath
+                    $cache = Get-Cache $MeteoCachePath
                     $since = if ($cache.last_update -gt 0) { $cache.last_update } else { [int][DateTimeOffset]::Parse("2026-07-01").ToUnixTimeSeconds() }
-                    $newPoints = Fetch-MeteoFranceSince $since
+                    $newPoints = Get-MeteoFranceSince $since
                     $cache = Merge-Points $cache $newPoints
                     if ($newPoints.Count -gt 0) {
                         $maxTs = ($newPoints.Keys | ForEach-Object { [int]$_ } | Measure-Object -Maximum).Maximum
@@ -505,32 +505,32 @@ while ($Listener.IsListening) {
                     # ecraser une donnee DPClim deja presente (DPClim est la source la plus fiable)
                     $existingKeys = @{}
                     if ($cache.points) { $cache.points.PSObject.Properties | ForEach-Object { $existingKeys[$_.Name] = $true } }
-                    $recentSince = (Now-Unix) - 21600  # dernieres 6h
-                    $dpObsRaw = Fetch-MeteoFranceRecentViaDPObs $recentSince
+                    $recentSince = (Get-UnixTime) - 21600  # dernieres 6h
+                    $dpObsRaw = Get-MeteoFranceRecentViaDPObs $recentSince
                     $dpObsPoints = @{}
                     foreach ($k in $dpObsRaw.Keys) {
                         if (-not $existingKeys.ContainsKey($k)) { $dpObsPoints[$k] = $dpObsRaw[$k] }
                     }
                     if ($dpObsPoints.Count -gt 0) {
-                        Log "DEBUG [MeteoFrance/DPObs] $($dpObsPoints.Count) point(s) reellement nouveau(x) apres filtrage (sur $($dpObsRaw.Count) recus)"
+                        Write-Log "DEBUG [MeteoFrance/DPObs] $($dpObsPoints.Count) point(s) reellement nouveau(x) apres filtrage (sur $($dpObsRaw.Count) recus)"
                         $cache = Merge-Points $cache $dpObsPoints
                     }
                     Save-Cache $MeteoCachePath $cache
-                    Report-Gaps $cache "MeteoFrance" 75
+                    Write-GapReport $cache "MeteoFrance" 75
                     Send-Json $ctx @{ ok = $true; new_points = ($newPoints.Count + $dpObsPoints.Count) }
                 } catch {
-                    Log "ERREUR [MeteoFrance]: $($_.Exception.Message)"
+                    Write-Log "ERREUR [MeteoFrance]: $($_.Exception.Message)"
                     Send-Json $ctx @{ error = "[MeteoFrance] $($_.Exception.Message)" } 500
                 }
             }
 
-            "/api/data/netatmo" { Send-Json $ctx (Load-Cache $NetatmoCachePath) }
-            "/api/data/meteofrance" { Send-Json $ctx (Load-Cache $MeteoCachePath) }
+            "/api/data/netatmo" { Send-Json $ctx (Get-Cache $NetatmoCachePath) }
+            "/api/data/meteofrance" { Send-Json $ctx (Get-Cache $MeteoCachePath) }
 
             default { $ctx.Response.StatusCode = 404; $ctx.Response.OutputStream.Close() }
         }
     } catch {
-        Log "ERREUR: $($_.Exception.Message)"
+        Write-Log "ERREUR: $($_.Exception.Message)"
         try { Send-Json $ctx @{ error = $_.Exception.Message } 500 } catch {}
     }
 }

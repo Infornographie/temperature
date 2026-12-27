@@ -1,0 +1,71 @@
+:root{
+  --bg:#161a20;
+  --panel:#1e232b;
+  --field:#11151b;
+  --line:#2b323d;
+  --text:#e9e6dd;
+  --muted:#8b93a1;
+  --hot:#e0a34e;
+  --cold:#4fa8b0;
+  --rain:#6d7ea8;
+  --alert-hot:#d9614f;
+  --alert-cold:#5f8fd9;
+  --mono:"Consolas","Courier New",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,sans-serif;padding:0 0 3em 0}
+header{padding:1.2em 2em 1em 2em;border-bottom:1px solid var(--line);display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:1em}
+h1{font-family:var(--mono);font-weight:600;font-size:1.3em;letter-spacing:0.02em;margin:0}
+h1 small{color:var(--muted);font-weight:400;font-size:0.6em}
+.status-bar{display:flex;gap:1.5em;font-size:0.8em;color:var(--muted);font-family:var(--mono)}
+.status-bar b{color:var(--text)}
+main{padding:1.5em 2em;max-width:1200px;margin:auto}
+
+#sticky-controls{position:sticky;top:0;z-index:20;background:var(--bg);padding:0.3em 2em 0;margin:0 -2em;box-shadow:0 8px 12px -6px rgba(0,0,0,0.5)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:1.2em 1.5em;margin-bottom:1.5em}
+#sticky-controls .panel{margin-bottom:1em}
+.panel h2{font-size:0.8em;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);margin:0 0 1em 0;font-weight:600}
+.panel h2 span{font-weight:400;text-transform:none;letter-spacing:0}
+.row{display:flex;gap:1em;flex-wrap:wrap;align-items:end;margin-bottom:0.8em}
+
+label{display:block;font-size:0.8em;color:var(--muted);margin-bottom:0.3em}
+input[type=text],input[type=password]{background:var(--field);border:1px solid var(--line);color:var(--text);padding:0.5em 0.7em;border-radius:6px;font-family:monospace;font-size:0.9em;min-width:280px}
+button{background:var(--hot);border:none;color:#1b140a;font-weight:600;padding:0.55em 1.1em;border-radius:6px;cursor:pointer;font-size:0.9em}
+button.secondary,button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+button.ghost{padding:0.4em 0.7em}
+button.tab{background:transparent;border:1px solid var(--line);color:var(--muted);padding:0.5em 1em;border-radius:20px}
+button.tab.active{background:var(--hot);color:#1b140a;border-color:var(--hot)}
+button:hover{filter:brightness(1.08)}
+button:disabled{opacity:0.5;cursor:default}
+#msg{font-size:0.85em;color:var(--muted);min-height:1.2em}
+
+.period-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1em}
+.period-nav{display:flex;align-items:center;gap:0.7em}
+.period-label{font-family:var(--mono);font-size:1.05em;min-width:220px;text-align:center}
+.period-tabs{display:flex;gap:0.5em}
+.compare-toggle{display:flex;align-items:center;gap:0.5em;font-size:0.85em;margin:0}
+
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1em}
+.stat-grid + .stat-grid{margin-top:1em}
+.stat-card{background:var(--field);border:1px solid var(--line);border-radius:8px;padding:0.9em 1em}
+.stat-card .val{font-family:var(--mono);font-size:1.4em;font-weight:600}
+.stat-card .lbl{font-size:0.75em;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;margin-top:0.2em}
+
+.chart-wrap{height:340px}
+.chart-wrap.small{height:260px}
+.legend-note{font-size:0.8em;color:var(--muted);margin-top:0.6em}
+.dot-hot{color:var(--hot)}.dot-cold{color:var(--cold)}.dot-rain{color:var(--rain)}
+.dot-alert-hot{color:var(--alert-hot)}.dot-alert-cold{color:var(--alert-cold)}
+
+.daynight{width:100%;border-collapse:collapse;font-family:monospace;font-size:0.9em}
+.daynight tr{border-bottom:1px solid var(--line)}
+.daynight th,.daynight td{text-align:right;padding:0.4em 0.6em}
+.daynight th{color:var(--muted)}
+.daynight td:first-child{text-align:left}
+.daynight .secondary td:first-child{color:var(--muted)}
+
+.anomaly-cols{display:grid;grid-template-columns:1fr 1fr;gap:1.5em}
+.anomaly-cols h3{font-size:0.8em;text-transform:uppercase;letter-spacing:0.06em;margin:0 0 0.5em 0}
+.anomaly-list{font-size:0.85em;font-family:monospace;max-height:220px;overflow:auto}
+.anomaly-list div{padding:0.3em 0;border-bottom:1px solid var(--line)}
+@media (max-width:700px){.anomaly-cols{grid-template-columns:1fr}}

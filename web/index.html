@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Suivi de température</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+
+<header>
+  <h1><span id="home-name">Logement</span> <small>— int / ext / pluie</small></h1>
+  <div class="status-bar">
+    <span>Netatmo: <b id="st-netatmo">—</b></span>
+    <span>Météo-France: <b id="st-meteo">—</b></span>
+    <span>Points chargés: <b id="st-points">0</b></span>
+  </div>
+</header>
+
+<main>
+
+  <div class="panel">
+    <h2>Configuration</h2>
+    <div class="row">
+      <div><label for="cfg-name">Nom du logement</label><input type="text" id="cfg-name" data-config="home_name"></div>
+      <div><label for="cfg-lat">Latitude</label><input type="text" id="cfg-lat" data-config="latitude"></div>
+      <div><label for="cfg-lon">Longitude</label><input type="text" id="cfg-lon" data-config="longitude"></div>
+    </div>
+    <div class="row">
+      <div><label for="cfg-mf">Application ID Météo-France</label><input type="password" id="cfg-mf" data-config="meteofrance_app_id" placeholder="Inchangé si vide"></div>
+      <div><label for="cfg-station">Station Météo-France</label><input type="text" id="cfg-station" data-config="meteofrance_station_id"></div>
+      <button id="save-config">Enregistrer</button>
+    </div>
+    <div class="row">
+      <div><label for="cfg-na-id">Netatmo client_id</label><input type="text" id="cfg-na-id" data-config="netatmo_client_id" placeholder="Inchangé si vide"></div>
+      <div><label for="cfg-na-secret">Netatmo client_secret</label><input type="password" id="cfg-na-secret" data-config="netatmo_client_secret" placeholder="Inchangé si vide"></div>
+      <button id="connect-netatmo">Enregistrer + connecter Netatmo</button>
+    </div>
+    <div id="msg"></div>
+  </div>
+
+  <div id="sticky-controls">
+    <div class="panel">
+      <h2>Données</h2>
+      <div class="row">
+        <button id="refresh-btn">Rafraîchir (récupère les nouveaux points)</button>
+        <button class="secondary" id="reload-btn">Recharger depuis le cache local</button>
+      </div>
+    </div>
+    <div class="panel period-bar">
+      <div class="period-nav">
+        <button class="ghost" id="previous">&larr;</button>
+        <div class="period-label" id="period-label">—</div>
+        <button class="ghost" id="next">&rarr;</button>
+      </div>
+      <div class="period-tabs">
+        <button class="tab" data-type="day">Jour</button>
+        <button class="tab" data-type="week">Semaine</button>
+        <button class="tab" data-type="month">Mois</button>
+        <button class="tab" data-type="year">Année</button>
+      </div>
+      <label class="compare-toggle"><input type="checkbox" id="compare-toggle"> Comparer avec la période précédente</label>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Chiffres clés de la période</h2>
+    <div class="stat-grid" id="stat-grid"></div>
+    <div class="stat-grid" id="minmax-grid"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Courbes — température intérieure / extérieure</h2>
+    <div class="chart-wrap"><canvas id="chart-temp"></canvas></div>
+    <div class="legend-note"><span class="dot-hot">■</span> intérieur &nbsp; <span class="dot-cold">■</span> extérieur &nbsp; <span class="dot-rain">■</span> pluie (échelle secondaire) &nbsp; (pointillés = période de comparaison)</div>
+  </div>
+
+  <div class="panel">
+    <h2>Jour vs nuit <span>— moyennes, selon le lever et le coucher réels du soleil</span></h2>
+    <table class="daynight">
+      <thead><tr><th></th><th>Moy. jour ☀</th><th>Moy. nuit ☾</th><th>Écart jour/nuit</th></tr></thead>
+      <tbody id="daynight-body"></tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <h2>Profil horaire moyen <span>— cycle jour/nuit sur la période affichée</span></h2>
+    <div class="chart-wrap small"><canvas id="chart-hourly"></canvas></div>
+    <div class="legend-note">Moyenne, tous les jours de la période confondus, par heure de la journée — la façon la plus lisible de voir l'amplitude jour/nuit.</div>
+  </div>
+
+  <div class="panel">
+    <h2>Vitesse de réchauffement / refroidissement <span>— °C par heure</span></h2>
+    <div class="chart-wrap small"><canvas id="chart-rate"></canvas></div>
+    <div class="legend-note">Positif = ça chauffe, négatif = ça refroidit. Utile pour comparer objectivement l'efficacité de tes protections (vitesse de chauffe le jour) et de la ventilation nocturne (vitesse de refroidissement la nuit).</div>
+  </div>
+
+  <div class="panel">
+    <h2>Écart intérieur − extérieur, tendance et anomalies</h2>
+    <div class="chart-wrap"><canvas id="chart-gap"></canvas></div>
+    <div class="legend-note">Ligne pointillée = tendance (moyenne glissante). <span class="dot-alert-hot">■</span> anomalie chaude (int plus élevé qu'attendu) &nbsp; <span class="dot-alert-cold">■</span> anomalie froide (int plus bas qu'attendu)</div>
+  </div>
+
+  <div class="panel">
+    <h2>Anomalies de la période affichée</h2>
+    <div class="anomaly-cols">
+      <div><h3 class="dot-alert-hot">Chaudes</h3><div class="anomaly-list" id="anomaly-hot">—</div></div>
+      <div><h3 class="dot-alert-cold">Froides</h3><div class="anomaly-list" id="anomaly-cold">—</div></div>
+    </div>
+  </div>
+
+</main>
+</body>
+</html>

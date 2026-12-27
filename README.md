@@ -7,7 +7,7 @@
 ![Chart.js](https://img.shields.io/badge/Chart.js-FF6384?style=for-the-badge&logo=chartdotjs&logoColor=white)
 ![Git](https://img.shields.io/badge/Git-F05032?style=for-the-badge&logo=git&logoColor=white)
 
-Un outil local (aucun serveur externe, aucun compte tiers requis) pour croiser tes données
+Un outil local (aucun serveur externe) pour croiser tes données
 **Netatmo** (température intérieure, consigne, cycles de chauffage) avec la **météo extérieure
 officielle** (Météo-France), et visualiser tout ça avec navigation par période, comparaisons,
 détection d'anomalies et vitesse de réchauffement/refroidissement.
@@ -36,13 +36,18 @@ serveur tiers, à part les appels aux APIs officielles elles-mêmes).
 ## Installation
 
 1. Clone ou télécharge ce repo.
-2. Double-clique sur **`lancer.bat`** (pas besoin de toucher à `start.ps1` directement — le
-   `.bat` s'occupe de tout, y compris créer `config.json` automatiquement au premier lancement).
+2. Double-clique sur **`lancer.bat`**. `config.json` est créé dès le premier enregistrement.
 3. Si Windows affiche un avertissement SmartScreen ("Windows a protégé votre ordinateur"), clique
    "Informations complémentaires" puis "Exécuter quand même" — normal pour un script téléchargé.
 4. Ton navigateur s'ouvre sur `http://localhost:8080`.
 
 ## Configuration
+
+### Logement
+
+Renseigne le nom, la latitude et la longitude dans le dashboard : elles servent au calcul du lever et
+du coucher du soleil, et restent dans `config.json`, sur ta machine. `history_start`, à modifier
+directement dans `config.json`, fixe le début de l'historique à récupérer.
 
 ### Météo-France
 
@@ -82,14 +87,26 @@ les onglets Jour/Semaine/Mois/Année.
 ## Structure du projet
 
 ```
-lancer.bat            ← à utiliser pour démarrer (gère la config automatiquement)
-start.ps1              ← le serveur local (sert le dashboard + proxy API + cache)
-dashboard.html          ← l'interface de visualisation
-config.example.json     ← modèle de configuration (copié en config.json au premier lancement)
-config.json             ← tes clés/tokens (généré automatiquement, jamais suivi par Git)
-cache/                  ← tes données mises en cache localement (jamais suivi par Git)
+lancer.bat               ← à utiliser pour démarrer
+start.ps1                ← démarre le serveur local
+server/Config.ps1        ← configuration et écriture sûre des fichiers
+server/Store.ps1         ← stockage et fusion des mesures
+server/MeteoFrance.ps1   ← collecte Météo-France (DPClim + DPObs)
+server/Netatmo.ps1       ← connexion et collecte Netatmo
+server/Http.ps1          ← routes et réponses HTTP
+web/                     ← le dashboard : calculs, périodes, échelles, graphiques, panneaux
+tests/                   ← tests des calculs et du stockage
+config.example.json      ← clés de configuration et valeurs par défaut
+config.json              ← tes clés et ton logement (jamais suivi par Git)
+cache/                   ← tes mesures (jamais suivies par Git)
 ```
 
+## Tests
+
+```
+node --test
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\serveur.tests.ps1
+```
 ## Sécurité et vie privée
 
 `config.json` et `cache/` sont exclus par `.gitignore` — ils ne partent jamais sur Git, c'est
@@ -99,13 +116,10 @@ volontaire : le premier contient tes clés API et tokens, le second tes données
 après coup ne l'efface pas de l'historique. Il faudrait alors régénérer tes clés API (Netatmo et
 Météo-France) par sécurité, en plus de nettoyer l'historique Git.
 
-## Limitations connues / pistes d'amélioration
+## Limitations connues
 
-- DPClim (l'historique Météo-France) a un léger délai de consolidation (~1h) ; le dashboard
-  comble automatiquement ce délai via DPObs (temps réel) sans jamais écraser une donnée DPClim
-  déjà présente.
-- Pensé pour un usage mono-utilisateur, mono-logement. Adapter `meteofrance_station_id` et les
-  coordonnées GPS (utilisées pour le calcul du lever/coucher du soleil) dans le code si tu changes
-  de lieu.
-- Détection de croisement intérieur/extérieur (pour savoir quand ouvrir/fermer les fenêtres) :
-  pas encore implémentée.
+- L'historique Météo-France (DPClim) arrive avec une à deux heures de retard. Le dashboard comble ce
+  délai avec le temps réel (DPObs), puis remplace ces points provisoires par les valeurs définitives.
+- Pensé pour un seul logement et un seul thermostat.
+
+La suite est dans [ROADMAP.md](ROADMAP.md).

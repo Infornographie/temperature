@@ -1,20 +1,50 @@
-# Stockage local des mesures : { "points": { "<timestamp unix>": { ...champs... } } }
+# Stockage des mesures : un dossier par source, un fichier par mois (UTC), nomme 2026-12.json :
+#   { "format": 1, "points": { "<timestamp unix>": { ...champs... } } }
 # Un point "provisional" sera remplace par sa version definitive des qu'elle existe.
+# La sauvegarde utilise les memes fichiers (voir docs/SAUVEGARDE.md).
+
+$Sources = "netatmo", "meteofrance"
+$BackupFormat = 1
 
 function Get-UnixTime { [int][DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 
-function Get-Points([string]$path) {
+function Get-MonthFiles([string]$folder) {
+    if (Test-Path $folder) { Get-ChildItem $folder -File | Where-Object { $_.Name -match '^\d{4}-\d{2}\.json$' } }
+}
+
+function Read-MonthFile([string]$path) {
     $points = @{}
-    if (Test-Path $path) {
-        foreach ($property in (Read-JsonFile $path).points.PSObject.Properties) {
-            $points[$property.Name] = $property.Value
-        }
-    }
+    foreach ($property in (Read-JsonFile $path).points.PSObject.Properties) { $points[$property.Name] = $property.Value }
     return $points
 }
 
-function Save-Points([string]$path, [hashtable]$points) {
-    Write-JsonFile $path @{ points = $points }
+function Write-MonthFile([string]$path, [hashtable]$points) {
+    # Cles triees : deux fichiers de meme contenu sont identiques, et restent lisibles.
+    $sorted = [ordered]@{}
+    foreach ($key in ($points.Keys | Sort-Object)) { $sorted[$key] = $points[$key] }
+    Write-JsonFile $path ([ordered]@{ format = $BackupFormat; points = $sorted })
+}
+
+function Get-MonthName([string]$timestamp) {
+    [DateTimeOffset]::FromUnixTimeSeconds([long]$timestamp).UtcDateTime.ToString("yyyy-MM")
+}
+
+function Get-Points([string]$source) {
+    $points = @{}
+    foreach ($file in (Get-MonthFiles (Join-Path $CacheDir $source))) { $points += Read-MonthFile $file.FullName }
+    return $points
+}
+
+function Save-Points([string]$source, [hashtable]$points, $changedKeys) {
+    # Seuls les mois touches par la collecte sont reecrits.
+    $changed = @($changedKeys | ForEach-Object { Get-MonthName $_ } | Sort-Object -Unique)
+    if ($changed.Count -eq 0) { return }
+    $months = $points.Keys | Group-Object { Get-MonthName $_ } | Where-Object { $changed -contains $_.Name }
+    foreach ($month in $months) {
+        $selection = @{}
+        foreach ($key in $month.Group) { $selection[$key] = $points[$key] }
+        Write-MonthFile (Join-Path $CacheDir "$source\$($month.Name).json") $selection
+    }
 }
 
 function Merge-Points([hashtable]$points, [hashtable]$newPoints) {

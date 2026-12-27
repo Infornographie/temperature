@@ -5,17 +5,6 @@ $ExampleConfigPath = Join-Path $Root "config.example.json"
 $ConfigPath = Join-Path $Root "config.json"
 $RedirectUri = "$BaseUrl/auth/netatmo/callback"
 
-function Read-JsonFile([string]$path) {
-    Get-Content $path -Raw -Encoding UTF8 | ConvertFrom-Json
-}
-
-function Write-JsonFile([string]$path, $value) {
-    # Ecriture a cote puis remplacement : une coupure ne laisse jamais un fichier a moitie ecrit.
-    $temp = "$path.tmp"
-    $value | ConvertTo-Json -Depth 10 -Compress | Set-Content $temp -Encoding UTF8
-    Move-Item $temp $path -Force
-}
-
 function Get-Config {
     $config = Read-JsonFile $ExampleConfigPath
     if (Test-Path $ConfigPath) {
@@ -39,15 +28,19 @@ function Get-PublicConfig {
         meteofrance_station_id = $c.meteofrance_station_id
         meteofrance_configured = [bool]$c.meteofrance_app_id
         netatmo_connected      = [bool]$c.netatmo_refresh_token
+        backup_dir             = $c.backup_dir
+        backup_status          = $BackupStatus.text
     }
 }
 
 function Update-Config($changes) {
     $editable = "home_name", "latitude", "longitude", "meteofrance_app_id", "meteofrance_station_id",
-                "netatmo_client_id", "netatmo_client_secret"
+                "netatmo_client_id", "netatmo_client_secret", "backup_dir"
     foreach ($name in $editable) {
         $value = $changes.$name
-        if ($null -ne $value -and "$value" -ne "") { $Global:Config.$name = $value }
+        # Vide = inchange, sauf pour le dossier de sauvegarde : vide = detection de Dropbox.
+        if ($null -eq $value -or ("$value" -eq "" -and $name -ne "backup_dir")) { continue }
+        $Global:Config.$name = $value
     }
     Save-Config
 }

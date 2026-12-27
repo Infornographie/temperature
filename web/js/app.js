@@ -31,13 +31,15 @@ function applyConfig(next){
   $('home-name').textContent = document.title = config.home_name;
   $('st-netatmo').textContent = config.netatmo_connected ? 'connecté' : 'non connecté';
   $('st-meteo').textContent = config.meteofrance_configured ? 'configuré' : 'non configuré';
+  $('st-backup').textContent = config.backup_status;
   for (const input of document.querySelectorAll('[data-config]')) input.value = config[input.dataset.config] ?? '';
 }
 
 async function saveConfig(){
   const changes = {};
   for (const input of document.querySelectorAll('[data-config]')) changes[input.dataset.config] = input.value.trim();
-  applyConfig(await post('/api/config', changes));
+  await post('/api/config', changes);
+  applyConfig(await post('/api/backup'));
   setMessage('Configuration enregistrée.');
 }
 
@@ -59,6 +61,7 @@ async function refresh(){
     try { results.push(`${name} : +${(await post(path)).new_points} points`); }
     catch (error) { results.push(`${name} : erreur, ${error.message}`); }
   }
+  applyConfig(await post('/api/backup'));
   setMessage(results.join(' — '));
   $('refresh-btn').disabled = false;
   await loadMeasures();

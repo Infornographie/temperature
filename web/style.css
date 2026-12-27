@@ -29,7 +29,7 @@ main{padding:1.5em 2em;max-width:1200px;margin:auto}
 .row{display:flex;gap:1em;flex-wrap:wrap;align-items:end;margin-bottom:0.8em}
 
 label{display:block;font-size:0.8em;color:var(--muted);margin-bottom:0.3em}
-input[type=text],input[type=password]{background:var(--field);border:1px solid var(--line);color:var(--text);padding:0.5em 0.7em;border-radius:6px;font-family:monospace;font-size:0.9em;min-width:280px}
+input:not([type=checkbox]){background:var(--field);border:1px solid var(--line);color:var(--text);padding:0.5em 0.7em;border-radius:6px;font-family:monospace;font-size:0.9em;min-width:280px}
 button{background:var(--hot);border:none;color:#1b140a;font-weight:600;padding:0.55em 1.1em;border-radius:6px;cursor:pointer;font-size:0.9em}
 button.secondary,button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
 button.ghost{padding:0.4em 0.7em}

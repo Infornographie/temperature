@@ -9,14 +9,13 @@ $Root = $PSScriptRoot
 $BaseUrl = "http://localhost:$Port"
 
 $CacheDir = Join-Path $Root "cache"
-$NetatmoPath = Join-Path $CacheDir "netatmo.json"
-$MeteoPath = Join-Path $CacheDir "meteofrance.json"
-New-Item -ItemType Directory -Path $CacheDir -Force | Out-Null
 
 function Write-Log([string]$message) { Write-Host "[$(Get-Date -Format 'HH:mm:ss')] $message" }
 
+. "$Root\server\Files.ps1"
 . "$Root\server\Config.ps1"
 . "$Root\server\Store.ps1"
+. "$Root\server\Backup.ps1"
 . "$Root\server\MeteoFrance.ps1"
 . "$Root\server\Netatmo.ps1"
 . "$Root\server\Http.ps1"
@@ -27,6 +26,7 @@ $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("$BaseUrl/")
 $listener.Start()
 Write-Log "Serveur demarre sur $BaseUrl"
+Sync-Backup
 if (-not $NoBrowser) { Start-Process $BaseUrl }
 
 while ($listener.IsListening) {

@@ -15,6 +15,7 @@
   <div class="status-bar">
     <span>Netatmo: <b id="st-netatmo">—</b></span>
     <span>Météo-France: <b id="st-meteo">—</b></span>
+    <span>Sauvegarde: <b id="st-backup">—</b></span>
     <span>Points chargés: <b id="st-points">0</b></span>
   </div>
 </header>
@@ -25,8 +26,11 @@
     <h2>Configuration</h2>
     <div class="row">
       <div><label for="cfg-name">Nom du logement</label><input type="text" id="cfg-name" data-config="home_name"></div>
-      <div><label for="cfg-lat">Latitude</label><input type="text" id="cfg-lat" data-config="latitude"></div>
-      <div><label for="cfg-lon">Longitude</label><input type="text" id="cfg-lon" data-config="longitude"></div>
+      <div><label for="cfg-lat">Latitude</label><input type="number" step="any" id="cfg-lat" data-config="latitude"></div>
+      <div><label for="cfg-lon">Longitude</label><input type="number" step="any" id="cfg-lon" data-config="longitude"></div>
+    </div>
+    <div class="row">
+      <div><label for="cfg-backup">Dossier de sauvegarde</label><input type="text" id="cfg-backup" data-config="backup_dir" placeholder="Dropbox\Temperature (détecté)"></div>
     </div>
     <div class="row">
       <div><label for="cfg-mf">Application ID Météo-France</label><input type="password" id="cfg-mf" data-config="meteofrance_app_id" placeholder="Inchangé si vide"></div>

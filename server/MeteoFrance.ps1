@@ -31,7 +31,7 @@ function ConvertFrom-DPClimCsv([string]$csv) {
     foreach ($row in ($csv | ConvertFrom-Csv -Delimiter ";")) {
         $hour = [DateTime]::ParseExact($row.DATE, "yyyyMMddHH", [Globalization.CultureInfo]::InvariantCulture)
         $timestamp = [DateTimeOffset]::new($hour, [TimeSpan]::Zero).ToUnixTimeSeconds()
-        $points["$timestamp"] = @{ t_ext = ConvertTo-Number $row.T; rr1 = ConvertTo-Number $row.RR1 }
+        $points["$timestamp"] = [ordered]@{ t_ext = ConvertTo-Number $row.T; rr1 = ConvertTo-Number $row.RR1 }
     }
     return $points
 }
@@ -77,17 +77,18 @@ function Get-DPObsPoints {
         }
         if (-not $entry.t) { continue }
         $time = [DateTimeOffset]::Parse($entry.validity_time, [Globalization.CultureInfo]::InvariantCulture).ToUnixTimeSeconds()
-        $points["$time"] = @{ t_ext = [Math]::Round($entry.t - 273.15, 1); rr1 = $entry.rr1; provisional = $true }
+        $points["$time"] = [ordered]@{ t_ext = [Math]::Round($entry.t - 273.15, 1); rr1 = $entry.rr1; provisional = $true }
     }
     Write-Log "[Meteo-France] $($points.Count) heure(s) de temps reel recue(s) sur $DPObsHours"
     return $points
 }
 
-function Update-MeteoFrance([string]$path) {
-    $points = Get-Points $path
-    $added = Merge-Points $points (Get-DPClimPoints (Get-ResumeTime $points))
-    $added += Merge-Points $points (Get-DPObsPoints)
-    Save-Points $path $points
+function Update-MeteoFrance {
+    $points = Get-Points "meteofrance"
+    $history = Get-DPClimPoints (Get-ResumeTime $points)
+    $recent = Get-DPObsPoints
+    $added = (Merge-Points $points $history) + (Merge-Points $points $recent)
+    Save-Points "meteofrance" $points (@($history.Keys) + @($recent.Keys))
     Write-CollectReport "Meteo-France" $points $added 75
     return $added
 }

@@ -14,7 +14,7 @@ détection d'anomalies et vitesse de réchauffement/refroidissement.
 
 Tout tourne en local sur ta machine : un script PowerShell sert une page web, interroge les APIs
 Netatmo et Météo-France à ta demande, et garde tout en cache localement (rien n'est envoyé à un
-serveur tiers, à part les appels aux APIs officielles elles-mêmes).
+serveur tiers, à part les appels aux APIs officielles, et la copie dans ton Dropbox si tu l'utilises).
 
 ## Fonctionnalités
 
@@ -84,18 +84,29 @@ Double-clique `lancer.bat`, clique **Rafraîchir** pour aller chercher les nouve
 (seuls les points manquants depuis la dernière fois sont redemandés), navigue par période avec
 les onglets Jour/Semaine/Mois/Année.
 
+## Sauvegarde
+
+Si Dropbox est installé, les mesures sont copiées dans `Dropbox\Temperature` au démarrage et après
+chaque rafraîchissement. Sur un nouveau PC, elles reviennent toutes seules au premier lancement. Un
+autre dossier peut être choisi dans la configuration. Les clés ne sont jamais copiées.
+
+Le format et la restauration sont décrits dans [docs/SAUVEGARDE.md](docs/SAUVEGARDE.md).
+
 ## Structure du projet
 
 ```
 lancer.bat               ← à utiliser pour démarrer
 start.ps1                ← démarre le serveur local
-server/Config.ps1        ← configuration et écriture sûre des fichiers
+server/Files.ps1         ← lecture et écriture sûre des fichiers
+server/Config.ps1        ← configuration locale
 server/Store.ps1         ← stockage et fusion des mesures
+server/Backup.ps1        ← synchronisation avec Dropbox
 server/MeteoFrance.ps1   ← collecte Météo-France (DPClim + DPObs)
 server/Netatmo.ps1       ← connexion et collecte Netatmo
 server/Http.ps1          ← routes et réponses HTTP
 web/                     ← le dashboard : calculs, périodes, échelles, graphiques, panneaux
-tests/                   ← tests des calculs et du stockage
+tests/                   ← tests des calculs, du stockage et de la sauvegarde
+docs/SAUVEGARDE.md       ← format de la sauvegarde
 config.example.json      ← clés de configuration et valeurs par défaut
 config.json              ← tes clés et ton logement (jamais suivi par Git)
 cache/                   ← tes mesures (jamais suivies par Git)

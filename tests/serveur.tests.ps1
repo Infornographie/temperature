@@ -6,9 +6,13 @@ New-Item -ItemType Directory -Path $Root | Out-Null
 $Source = Split-Path $PSScriptRoot
 Copy-Item (Join-Path $Source "config.example.json") $Root
 
+$CacheDir = Join-Path $Root "cache"
+
 function Write-Log([string]$message) { Write-Host $message }
+. "$Source\server\Files.ps1"
 . "$Source\server\Config.ps1"
 . "$Source\server\Store.ps1"
+. "$Source\server\Backup.ps1"
 . "$Source\server\MeteoFrance.ps1"
 
 function Assert-Equal($actual, $expected, [string]$label) {
@@ -24,9 +28,9 @@ try {
     Assert-Equal $reloaded.netatmo_access_token "" "la page ne peut pas ecrire les jetons"
     Assert-Equal $reloaded.meteofrance_station_id "69123002" "les cles absentes prennent la valeur par defaut"
 
-    $path = Join-Path $Root "points.json"
-    Save-Points $path @{ "1000" = @{ rr1 = 1.4 }; "4600" = @{ rr1 = 0; provisional = $true } }
-    $points = Get-Points $path
+    $stock = @{ "1000" = @{ rr1 = 1.4 }; "4600" = @{ rr1 = 0; provisional = $true } }
+    Save-Points "meteofrance" $stock $stock.Keys
+    $points = Get-Points "meteofrance"
     $added = Merge-Points $points @{
         "1000" = @{ rr1 = 0; provisional = $true }
         "4600" = @{ rr1 = 0.8 }
@@ -43,6 +47,42 @@ try {
     Assert-Equal $rows["1796119200"].rr1 1.4 "la pluie du CSV est lue"
     Assert-Equal $rows["1796119200"].t_ext -0.5 "la temperature du CSV est lue"
     Assert-Equal ($null -eq $rows["1796122800"].rr1) $true "une pluie absente reste absente"
+
+    # Sauvegarde : 1796083200 = 01/12/2026 00:00 UTC, un mois different de 1000
+    Remove-Item $CacheDir -Recurse
+    $backup = Join-Path $Root "sauvegarde"
+    $Global:Config.backup_dir = $backup
+    $november = "1796079600"; $december = "1796083200"
+    $stock = @{ $november = [ordered]@{ t_int = 19.5 }; $december = [ordered]@{ t_int = 20.1 } }
+    Save-Points "netatmo" $stock $stock.Keys
+    Sync-Backup
+    Assert-Equal ((Get-MonthFiles "$backup\mesures\netatmo").Name -join ",") "2026-11.json,2026-12.json" "un fichier par mois est sauvegarde"
+    $bytes = [IO.File]::ReadAllBytes("$backup\mesures\netatmo\2026-12.json")
+    Assert-Equal ([char]$bytes[0]) "{" "le fichier commence sans BOM"
+    Assert-Equal (Test-Path "$backup\archives\$(Get-Date -Format 'yyyy-MM').zip") $true "une archive du mois est creee"
+    Assert-Equal ((Read-Text "$backup\logement.json") -match "netatmo|meteofrance|token|secret") $false "aucune cle dans la sauvegarde"
+    Assert-Equal (@(Get-ChildItem $backup -Recurse -Force -Filter "*.tmp").Count) 0 "aucun fichier temporaire ne reste"
+
+    Remove-Item $CacheDir -Recurse
+    Sync-Backup
+    Assert-Equal (Get-Points "netatmo").Count 2 "un PC vierge recupere tout l'historique"
+
+    Write-MonthFile "$CacheDir\netatmo\2026-12.json" @{ $december = @{ t_int = 20.4 } }
+    Write-MonthFile "$backup\mesures\netatmo\2026-12.json" @{ $december = @{ t_int = 20.1 }; "1796085000" = @{ t_int = 20.0 } }
+    Sync-Backup
+    $points = Get-Points "netatmo"
+    Assert-Equal $points[$december].t_int 20.4 "la mesure du PC l'emporte sur la sauvegarde"
+    Assert-Equal $points["1796085000"].t_int 20 "la mesure absente du PC est ajoutee"
+    Assert-Equal ((Read-Text "$CacheDir\netatmo\2026-12.json") -ceq (Read-Text "$backup\mesures\netatmo\2026-12.json")) $true "les deux cotes sont identiques"
+
+    Write-Text "$CacheDir\netatmo\2026-12.json" ""
+    Sync-Backup
+    Assert-Equal (Get-Points "netatmo").Count 3 "un fichier vide sur le PC est repare"
+
+    Write-Text "$backup\mesures\netatmo\2026-12.json" "{abime"
+    Sync-Backup
+    Assert-Equal $BackupStatus.text ("en {0}chec" -f [char]0xE9) "une sauvegarde illisible est signalee"
+    Assert-Equal (Get-Points "netatmo").Count 3 "une sauvegarde illisible n'abime pas le PC"
 } finally {
     Remove-Item $Root -Recurse -Force
 }

@@ -50,10 +50,14 @@ function Invoke-Route($request, $response) {
             Complete-NetatmoLogin $request.QueryString["code"] $request.QueryString["state"]
             Send-Redirect $response $BaseUrl
         }
-        "POST /api/refresh/netatmo" { Send-Json $response @{ new_points = Update-Netatmo $NetatmoPath } }
-        "POST /api/refresh/meteofrance" { Send-Json $response @{ new_points = Update-MeteoFrance $MeteoPath } }
-        "GET /api/data/netatmo" { Send-Json $response @{ points = Get-Points $NetatmoPath } }
-        "GET /api/data/meteofrance" { Send-Json $response @{ points = Get-Points $MeteoPath } }
+        "POST /api/refresh/netatmo" { Send-Json $response @{ new_points = Update-Netatmo } }
+        "POST /api/refresh/meteofrance" { Send-Json $response @{ new_points = Update-MeteoFrance } }
+        "POST /api/backup" {
+            Sync-Backup
+            Send-Json $response (Get-PublicConfig)
+        }
+        "GET /api/data/netatmo" { Send-Json $response @{ points = Get-Points "netatmo" } }
+        "GET /api/data/meteofrance" { Send-Json $response @{ points = Get-Points "meteofrance" } }
         default { Send-WebFile $response $request.Url.AbsolutePath }
     }
 }

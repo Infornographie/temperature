@@ -77,7 +77,7 @@ function Get-NetatmoPoints([int]$since) {
         $entries = @($response.body.PSObject.Properties | Where-Object { $_.Name -match '^\d+$' })
         foreach ($entry in $entries) {
             $v = $entry.Value
-            $points[$entry.Name] = @{ t_int = $v[0]; sp_temp = $v[1]; boiler_on = $v[2]; boiler_off = $v[3] }
+            $points[$entry.Name] = [ordered]@{ t_int = $v[0]; sp_temp = $v[1]; boiler_on = $v[2]; boiler_off = $v[3] }
         }
         Write-Log "[Netatmo] $($entries.Count) releve(s) recu(s) a partir du $(Format-LocalTime $cursor)"
         if ($entries.Count -lt $NetatmoPageSize) { break }
@@ -86,10 +86,11 @@ function Get-NetatmoPoints([int]$since) {
     return $points
 }
 
-function Update-Netatmo([string]$path) {
-    $points = Get-Points $path
-    $added = Merge-Points $points (Get-NetatmoPoints (Get-ResumeTime $points))
-    Save-Points $path $points
+function Update-Netatmo {
+    $points = Get-Points "netatmo"
+    $new = Get-NetatmoPoints (Get-ResumeTime $points)
+    $added = Merge-Points $points $new
+    Save-Points "netatmo" $points $new.Keys
     Write-CollectReport "Netatmo" $points $added 40
     return $added
 }

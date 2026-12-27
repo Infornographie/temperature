@@ -3,10 +3,9 @@
 ## Étapes
 
 1. ~~Fiabiliser les calculs et découper le code~~
-2. **Sauvegarde Dropbox** : export automatique après chaque collecte, un fichier par mois, import par
-   fusion au démarrage. Le programme ne touche que son propre sous-dossier. Le format doit être lisible
-   par l'appli Android.
-3. **Collecte sans clic** : tâche planifiée Windows à l'ouverture de session puis toutes les heures.
+2. ~~Sauvegarde Dropbox~~ ([format](docs/SAUVEGARDE.md))
+3. **Collecte sans clic** : tâche planifiée Windows à l'ouverture de session puis toutes les heures. Relire
+   les jetons Netatmo avant chaque appel, car la tâche et le programme ouvert les renouvellent tous deux.
 4. **Visualisations utiles**
    - Hiver : consigne affichée à côté de la température, heures de chauffe par jour, degrés-jours,
      heures de chauffe selon la température extérieure.
@@ -25,5 +24,5 @@
   rien. À remplacer par la vitesse de chauffe le jour et de refroidissement la nuit, avec l'étape 4.
 - **Chart.js vient d'un CDN** : sans Internet, pas de graphiques. À embarquer dans le dépôt.
 - **Clés en clair** dans `config.json` : acceptable en local, à revoir si le programme est distribué.
-- **Fichiers réécrits en entier** à chaque collecte : sans effet visible aujourd'hui (moins de 1 Mo pour
-  six mois). Le découpage par mois de l'étape 2 règle la question.
+- **Écriture d'un seul côté** : la sauvegarde suppose un seul PC. Deux PC qui collectent en même temps
+  peuvent créer des copies en conflit dans Dropbox, que le programme ignore.

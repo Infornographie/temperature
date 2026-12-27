@@ -79,6 +79,24 @@ try {
     Sync-Backup
     Assert-Equal (Get-Points "netatmo").Count 3 "un fichier vide sur le PC est repare"
 
+    # Un autre programme garde les fichiers ouverts une seconde, comme Dropbox pendant un envoi
+    $locked = "$backup\mesures\netatmo\2026-12.json", "$backup\mesures\netatmo\2026-11.json"
+    $ready = Join-Path $Root "verrou"
+    $job = Start-Job -ArgumentList $locked, $ready {
+        param($paths, $ready)
+        $streams = $paths | ForEach-Object { [IO.File]::Open($_, "Open", "Read", "None") }
+        New-Item -ItemType File $ready | Out-Null
+        Start-Sleep -Seconds 1
+        $streams | ForEach-Object { $_.Dispose() }
+    }
+    while (-not (Test-Path $ready) -and $job.State -in "NotStarted", "Running") { Start-Sleep -Milliseconds 50 }
+    Assert-Equal (Test-Path $ready) $true "les fichiers sont verrouilles"
+    $points["1796085000"].t_int = 20.7
+    Save-Points "netatmo" $points @("1796085000")
+    Sync-Backup
+    $job | Wait-Job | Remove-Job
+    Assert-Equal (Read-MonthFile $locked[0])["1796085000"].t_int 20.7 "un fichier verrouille un instant est quand meme sauvegarde"
+
     Write-Text "$backup\mesures\netatmo\2026-12.json" "{abime"
     Sync-Backup
     Assert-Equal $BackupStatus.text ("en {0}chec" -f [char]0xE9) "une sauvegarde illisible est signalee"

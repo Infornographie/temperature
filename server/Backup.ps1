@@ -43,7 +43,7 @@ function Save-MonthlyArchive([string]$backupDir) {
     $archive = Join-Path $backupDir "archives\$(Get-Date -Format 'yyyy-MM').zip"
     if (Test-Path $archive) { return }
     [void][IO.Directory]::CreateDirectory((Split-Path $archive))
-    Compress-Archive -Path (Join-Path $backupDir "mesures") -DestinationPath $archive
+    Invoke-FileAction { Compress-Archive -Path (Join-Path $backupDir "mesures") -DestinationPath $archive -Force -ErrorAction Stop }
     Write-Log "[Sauvegarde] archive du mois creee"
 }
 

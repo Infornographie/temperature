@@ -1,6 +1,7 @@
 # Reponses HTTP et table des routes.
 
 $WebDir = Join-Path $Root "web"
+$RedirectUri = "$BaseUrl/auth/netatmo/callback"
 $MimeTypes = @{ ".html" = "text/html"; ".css" = "text/css"; ".js" = "text/javascript" }
 
 function Send-Bytes($response, [byte[]]$bytes, [string]$mimeType, [int]$status = 200) {

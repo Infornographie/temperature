@@ -29,8 +29,10 @@ function Complete-NetatmoLogin([string]$code, [string]$state) {
         throw "Connexion Netatmo refusee ou perimee, relance-la depuis le tableau de bord."
     }
     $NetatmoLogin.state = $null
-    Request-NetatmoToken @{
-        grant_type = "authorization_code"; code = $code; redirect_uri = $RedirectUri; scope = "read_thermostat"
+    Invoke-Exclusive {
+        Request-NetatmoToken @{
+            grant_type = "authorization_code"; code = $code; redirect_uri = $RedirectUri; scope = "read_thermostat"
+        }
     }
 }
 
@@ -87,10 +89,12 @@ function Get-NetatmoPoints([int]$since) {
 }
 
 function Update-Netatmo {
-    $points = Get-Points "netatmo"
-    $new = Get-NetatmoPoints (Get-ResumeTime $points)
-    $added = Merge-Points $points $new
-    Save-Points "netatmo" $points $new.Keys
-    Write-CollectReport "Netatmo" $points $added 40
-    return $added
+    Invoke-Exclusive {
+        $points = Get-Points "netatmo"
+        $new = Get-NetatmoPoints (Get-ResumeTime $points)
+        $added = Merge-Points $points $new
+        Save-Points "netatmo" $points $new.Keys
+        Write-CollectReport "Netatmo" $points $added 40
+        return $added
+    }
 }

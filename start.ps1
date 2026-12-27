@@ -8,19 +8,8 @@ $ErrorActionPreference = "Stop"
 $Root = $PSScriptRoot
 $BaseUrl = "http://localhost:$Port"
 
-$CacheDir = Join-Path $Root "cache"
-
-function Write-Log([string]$message) { Write-Host "[$(Get-Date -Format 'HH:mm:ss')] $message" }
-
-. "$Root\server\Files.ps1"
-. "$Root\server\Config.ps1"
-. "$Root\server\Store.ps1"
-. "$Root\server\Backup.ps1"
-. "$Root\server\MeteoFrance.ps1"
-. "$Root\server\Netatmo.ps1"
+. "$Root\server\Load.ps1"
 . "$Root\server\Http.ps1"
-
-$Global:Config = Get-Config
 
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("$BaseUrl/")

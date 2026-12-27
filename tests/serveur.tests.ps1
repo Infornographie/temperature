@@ -1,19 +1,11 @@
 # Lancer avec : powershell -NoProfile -ExecutionPolicy Bypass -File tests\serveur.tests.ps1
 $ErrorActionPreference = "Stop"
-$BaseUrl = "http://localhost:8080"
 $Root = Join-Path ([IO.Path]::GetTempPath()) "temperature-tests-$PID"
 New-Item -ItemType Directory -Path $Root | Out-Null
 $Source = Split-Path $PSScriptRoot
 Copy-Item (Join-Path $Source "config.example.json") $Root
 
-$CacheDir = Join-Path $Root "cache"
-
-function Write-Log([string]$message) { Write-Host $message }
-. "$Source\server\Files.ps1"
-. "$Source\server\Config.ps1"
-. "$Source\server\Store.ps1"
-. "$Source\server\Backup.ps1"
-. "$Source\server\MeteoFrance.ps1"
+. "$Source\server\Load.ps1"
 
 function Assert-Equal($actual, $expected, [string]$label) {
     if ("$actual" -ne "$expected") { throw "ECHEC $label : attendu '$expected', obtenu '$actual'" }
@@ -21,7 +13,6 @@ function Assert-Equal($actual, $expected, [string]$label) {
 }
 
 try {
-    $Global:Config = Get-Config
     Update-Config ([PSCustomObject]@{ home_name = "Chez moi"; netatmo_client_id = ""; netatmo_access_token = "pirate" })
     $reloaded = Get-Config
     Assert-Equal $reloaded.home_name "Chez moi" "la configuration est relue"
@@ -51,7 +42,7 @@ try {
     # Sauvegarde : 1796083200 = 01/12/2026 00:00 UTC, un mois different de 1000
     Remove-Item $CacheDir -Recurse
     $backup = Join-Path $Root "sauvegarde"
-    $Global:Config.backup_dir = $backup
+    Update-Config ([PSCustomObject]@{ backup_dir = $backup })
     $november = "1796079600"; $december = "1796083200"
     $stock = @{ $november = [ordered]@{ t_int = 19.5 }; $december = [ordered]@{ t_int = 20.1 } }
     Save-Points "netatmo" $stock $stock.Keys
@@ -99,8 +90,37 @@ try {
 
     Write-Text "$backup\mesures\netatmo\2026-12.json" "{abime"
     Sync-Backup
-    Assert-Equal $BackupStatus.text ("en {0}chec" -f [char]0xE9) "une sauvegarde illisible est signalee"
+    Assert-Equal ((Get-Status "sauvegarde").StartsWith($StatusFailed)) $true "une sauvegarde illisible est signalee"
     Assert-Equal (Get-Points "netatmo").Count 3 "une sauvegarde illisible n'abime pas le PC"
+
+    # Un autre processus tient le verrou une seconde et renouvelle les jetons, comme la collecte automatique
+    Remove-Item $ready
+    $job = Start-Job -ArgumentList $Root, "$Source\server", $ready {
+        param($Root, $server, $ready)
+        . "$server\Load.ps1"
+        Invoke-Exclusive {
+            New-Item -ItemType File $ready | Out-Null
+            Start-Sleep -Seconds 1
+            $Global:Config.netatmo_refresh_token = "renouvele"
+            Save-Config
+        }
+    }
+    while (-not (Test-Path $ready) -and $job.State -in "NotStarted", "Running") { Start-Sleep -Milliseconds 50 }
+    Assert-Equal (Test-Path $ready) $true "l'autre processus tient le verrou"
+    Update-Config ([PSCustomObject]@{ home_name = "Toujours moi" })
+    $job | Wait-Job | Remove-Job
+    $reloaded = Get-Config
+    Assert-Equal $reloaded.netatmo_refresh_token "renouvele" "les jetons renouveles par l'autre processus sont gardes"
+    Assert-Equal $reloaded.home_name "Toujours moi" "la modification faite en attendant est gardee"
+
+    $log = Join-Path $Root "essai.log"
+    [IO.File]::WriteAllLines($log, [string[]](1..2500))
+    Start-LogFile $log
+    Write-Log "fin"
+    $lines = @(Get-Content $log)
+    Assert-Equal $lines.Count 2001 "le journal garde les 2000 dernieres lignes"
+    Assert-Equal $lines[0] 501 "les plus anciennes partent d'abord"
+    $LogFile.path = $null
 } finally {
     Remove-Item $Root -Recurse -Force
 }

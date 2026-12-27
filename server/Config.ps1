@@ -3,7 +3,6 @@
 
 $ExampleConfigPath = Join-Path $Root "config.example.json"
 $ConfigPath = Join-Path $Root "config.json"
-$RedirectUri = "$BaseUrl/auth/netatmo/callback"
 
 function Get-Config {
     $config = Read-JsonFile $ExampleConfigPath
@@ -29,18 +28,21 @@ function Get-PublicConfig {
         meteofrance_configured = [bool]$c.meteofrance_app_id
         netatmo_connected      = [bool]$c.netatmo_refresh_token
         backup_dir             = $c.backup_dir
-        backup_status          = $BackupStatus.text
+        backup_status          = Get-Status "sauvegarde"
+        collect_status         = Get-Status "collecte"
     }
 }
 
 function Update-Config($changes) {
     $editable = "home_name", "latitude", "longitude", "meteofrance_app_id", "meteofrance_station_id",
                 "netatmo_client_id", "netatmo_client_secret", "backup_dir"
-    foreach ($name in $editable) {
-        $value = $changes.$name
-        # Vide = inchange, sauf pour le dossier de sauvegarde : vide = detection de Dropbox.
-        if ($null -eq $value -or ("$value" -eq "" -and $name -ne "backup_dir")) { continue }
-        $Global:Config.$name = $value
+    Invoke-Exclusive {
+        foreach ($name in $editable) {
+            $value = $changes.$name
+            # Vide = inchange, sauf pour le dossier de sauvegarde : vide = detection de Dropbox.
+            if ($null -eq $value -or ("$value" -eq "" -and $name -ne "backup_dir")) { continue }
+            $Global:Config.$name = $value
+        }
+        Save-Config
     }
-    Save-Config
 }

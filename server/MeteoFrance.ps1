@@ -84,11 +84,13 @@ function Get-DPObsPoints {
 }
 
 function Update-MeteoFrance {
-    $points = Get-Points "meteofrance"
-    $history = Get-DPClimPoints (Get-ResumeTime $points)
-    $recent = Get-DPObsPoints
-    $added = (Merge-Points $points $history) + (Merge-Points $points $recent)
-    Save-Points "meteofrance" $points (@($history.Keys) + @($recent.Keys))
-    Write-CollectReport "Meteo-France" $points $added 75
-    return $added
+    Invoke-Exclusive {
+        $points = Get-Points "meteofrance"
+        $history = Get-DPClimPoints (Get-ResumeTime $points)
+        $recent = Get-DPObsPoints
+        $added = (Merge-Points $points $history) + (Merge-Points $points $recent)
+        Save-Points "meteofrance" $points (@($history.Keys) + @($recent.Keys))
+        Write-CollectReport "Meteo-France" $points $added 75
+        return $added
+    }
 }

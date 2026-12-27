@@ -21,7 +21,11 @@ function Write-Text([string]$path, [string]$text) {
     [void][IO.Directory]::CreateDirectory($folder)
     $temp = Join-Path $folder "~$(Split-Path $path -Leaf).tmp"
     Invoke-FileAction { [IO.File]::WriteAllText($temp, $text) }      # UTF-8 sans BOM, lisible par toutes les plateformes
-    Invoke-FileAction { Move-Item -LiteralPath $temp -Destination $path -Force -ErrorAction Stop }
+    Invoke-FileAction {
+        # Replace echange les deux fichiers d'un coup : un lecteur voit l'ancien ou le nouveau, jamais un vide.
+        if ([IO.File]::Exists($path)) { [IO.File]::Replace($temp, $path, [NullString]::Value) }
+        else { [IO.File]::Move($temp, $path) }
+    }
 }
 
 function Read-JsonFile([string]$path) {

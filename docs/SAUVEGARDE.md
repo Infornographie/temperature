@@ -1,7 +1,7 @@
 # Format de la sauvegarde
 
 Le programme garde ses mesures dans un dossier synchronisé, `Dropbox\Temperature` par défaut. Ce document
-décrit ce qu'une autre application, par exemple sur Android, y trouve.
+décrit ce qu'une autre application, comme [celle pour Android](../android/README.md), y trouve.
 
 ```
 Temperature/

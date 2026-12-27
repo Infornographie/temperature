@@ -12,8 +12,8 @@
 
 ## Dette connue
 
-- **Consigne hors gel** (7 °C) : le PC la considère comme un chauffage éteint et ne l'affiche pas, l'appli Android
-  la montre encore. À aligner en portant les nouveaux graphiques sur le téléphone.
+- **Calculs en double** : l'appli Android refait en Kotlin les calculs du PC (`mesures/` et `web/js`). Une règle changée
+  d'un côté doit l'être de l'autre. Journée type, vitesses et anomalies n'existent que sur le PC.
 - **Météo semblable** : seule la température compte. Le soleil, l'humidité et les absences sont ignorés.
 - **Chart.js vient d'un CDN** : sans Internet, pas de graphiques. À embarquer dans le dépôt.
 - **Clés en clair** dans `config.json` : acceptable en local, à revoir si le programme est distribué.

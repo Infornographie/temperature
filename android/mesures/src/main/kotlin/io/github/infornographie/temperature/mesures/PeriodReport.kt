@@ -11,6 +11,10 @@ data class PeriodReport(
     val indoor: List<Double?>,
     val outdoor: List<Double?>,
     val setpoint: List<Double?>,
+    /** Chauffage et pluie par tranche fine, à lire avec les courbes. */
+    val fineHeatHours: List<Double?>,
+    val fineRain: List<Double?>,
+    /** Leurs totaux par tranche large. */
     val heatHours: List<Double?>,
     val rain: List<Double?>,
     val summary: Summary,
@@ -18,6 +22,8 @@ data class PeriodReport(
     val running: Boolean,
     /** Résumé de la période d'avant, arrêtée au même stade. Null si elle n'a pas été mesurée en entier. */
     val previous: Summary?,
+    val similarWinter: SimilarDays?,
+    val similarSummer: SimilarDays?,
 )
 
 fun report(measures: Measures, period: Period, zone: ZoneId): PeriodReport {
@@ -25,17 +31,24 @@ fun report(measures: Measures, period: Period, zone: ZoneId): PeriodReport {
     val fine = Slicer(period, period.type.fine, zone)
     val age = measures.last?.takeIf { it >= period.startsAt(zone) && it < period.endsAt(zone) }?.let { Duration.between(period.startsAt(zone), it) }
     val coarse = Slicer(period, period.type.coarse, zone)
+    fun heat(slicer: Slicer) = slicer.slice(inside.indoor, { it.at }, { it.heatHours }) { it.sum() }
+    // La pluie datée de 15 h est tombée entre 14 h et 15 h.
+    fun rain(slicer: Slicer) = slicer.slice(inside.outdoor, { it.at.minusSeconds(1) }, { it.rain }) { it.sum() }
+    val days = dailyRows(measures, zone)
     return PeriodReport(
         period = period,
         indoor = fine.slice(inside.indoor, { it.at }, { it.temperature }) { it.average() },
         outdoor = fine.slice(inside.outdoor, { it.at }, { it.temperature }) { it.average() },
         setpoint = fine.slice(inside.indoor, { it.at }, { it.setpoint }) { it.average() },
-        heatHours = coarse.slice(inside.indoor, { it.at }, { it.heatHours }) { it.sum() },
-        // La pluie datée de 15 h est tombée entre 14 h et 15 h.
-        rain = coarse.slice(inside.outdoor, { it.at.minusSeconds(1) }, { it.rain }) { it.sum() },
+        fineHeatHours = heat(fine),
+        fineRain = rain(fine),
+        heatHours = heat(coarse),
+        rain = rain(coarse),
         summary = summarize(inside),
         running = age != null,
         previous = previousMeasures(measures, period, age, zone)?.let(::summarize),
+        similarWinter = similarWinter(days, period),
+        similarSummer = similarSummer(days, period),
     )
 }
 

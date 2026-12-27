@@ -18,6 +18,9 @@ object BackupFormat {
     const val HOME_FILE = "logement.json"
     private const val VERSION = 1
 
+    /** Consigne hors gel : le chauffage est éteint, elle ne demande rien. */
+    private const val FROST_GUARD = 7.0
+
     fun measures(indoorFiles: List<String>, outdoorFiles: List<String>) = Measures(
         indoorFiles.flatMap { points(it, ::indoorReading) }.sortedBy { it.at },
         outdoorFiles.flatMap { points(it, ::outdoorReading) }.sortedBy { it.at },
@@ -43,7 +46,7 @@ object BackupFormat {
         return IndoorReading(
             at,
             temperature = point["t_int"].number(),
-            setpoint = point["sp_temp"].number(),
+            setpoint = point["sp_temp"].number()?.takeIf { it > FROST_GUARD },
             heatShare = if (total > 0) (on ?: 0.0) / total else null,
         )
     }

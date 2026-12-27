@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
+import io.github.infornographie.temperature.mesures.HOT
 import io.github.infornographie.temperature.mesures.PeriodReport
 import io.github.infornographie.temperature.mesures.PeriodType
+import io.github.infornographie.temperature.mesures.VERY_HOT
 
 @Composable
 fun PeriodFigures(report: PeriodReport) {
@@ -27,6 +29,10 @@ fun PeriodFigures(report: PeriodReport) {
             Figure("Chauffage", colors.heat, duration(now.heatHours), perDay,
                 compared(before?.heatHoursPerDay?.let { if (type == PeriodType.DAY) duration(before.heatHours) else "${duration(it)} par jour" }))
             Figure("Pluie", colors.rain, millimetres(now.rain), compared(before?.rain?.let(::millimetres)))
+        }
+        if (now.hotHours > 0) FigureRow {
+            Figure("Au-dessus de $HOT °C", colors.indoor, duration(now.hotHours), "dont ${duration(now.veryHotHours)} au-dessus de $VERY_HOT °C",
+                compared(before?.hotHours?.let(::duration)))
         }
         if (before != null) Note(comparisonNote(type, report.running))
     }

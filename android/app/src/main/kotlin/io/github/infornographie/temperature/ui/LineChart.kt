@@ -17,12 +17,14 @@ class LineSeries(val name: String, val color: Color, val values: List<Double?>, 
 /** La météo est horaire et le jour découpé en demi-heures : une tranche vide isolée ne coupe pas la courbe. */
 private const val MAX_STEP = 2
 
+/** Courbes, avec des bandes de barres derrière elles. */
 @Composable
-fun LineChart(description: String, series: List<LineSeries>, marks: List<String?>, selected: Int?, onSelect: (Int?) -> Unit) {
+fun LineChart(description: String, series: List<LineSeries>, bands: List<BarBand>, marks: List<String?>, selected: Int?, onSelect: (Int?) -> Unit) {
     val axis = ValueAxis.around(series.flatMap { it.values.filterNotNull() }, fromZero = false, smallest = 2.0)
     val cursor = MaterialTheme.colorScheme.outline
     val surface = MaterialTheme.colorScheme.surfaceContainer
-    ChartFrame(description, axis, marks, centerMarks = false, onSelect) { plot ->
+    ChartFrame(description, axis, marks, centerMarks = false, onSelect, height = 260.dp, bands = bands) { plot ->
+        for (band in bands) drawBars(band.area(plot), band.axis, band.values, band.color, selected, band.fromTop)
         fun place(index: Int, value: Double) = pointAt(plot, axis, marks.size, index, value)
         if (selected != null) {
             val x = place(selected, axis.min).x

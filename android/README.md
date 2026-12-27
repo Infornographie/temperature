@@ -1,7 +1,7 @@
 # Appli Android
 
-Affiche sur le téléphone les mesures que le programme PC enregistre dans Dropbox : derniers relevés, températures et
-consigne, heures de chauffe, pluie, par jour, semaine, mois ou année. Elle lit la sauvegarde sans jamais la modifier,
+Affiche sur le téléphone les mesures que le programme PC enregistre dans Dropbox : derniers relevés, températures,
+consigne, chauffage et pluie par jour, semaine, mois ou année, et comparaison à météo semblable. Elle lit la sauvegarde sans jamais la modifier,
 et en garde une copie pour fonctionner sans réseau. Elle demande Android 8 ou plus récent.
 
 ## Relier l'appli à Dropbox

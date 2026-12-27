@@ -89,6 +89,24 @@ class MeasuresTest {
     }
 
     @Test
+    fun `la consigne hors gel compte comme un chauffage éteint`() {
+        val measures = BackupFormat.measures(
+            listOf(file("2026-08-01T10:00" to """{"t_int":28,"sp_temp":7}""", "2026-12-01T10:00" to """{"t_int":18,"sp_temp":16}""")), emptyList())
+        assertEquals(listOf(null, 16.0), measures.indoor.map { it.setpoint })
+    }
+
+    @Test
+    fun `un jour se compare aux autres jours de même météo`() {
+        val times = (1..6).flatMap { day -> (0..47).map { "2026-12-0${day}T%02d:%02d".format(it / 2, it % 2 * 30) to day } }
+        val measures = BackupFormat.measures(
+            listOf(file(*times.map { (time, day) -> time to inside(19.0, on = if (day == 3) 300 else 150) }.toTypedArray())),
+            listOf(file(*times.filter { it.first.endsWith("00") }.map { it.first to outside(5.0) }.toTypedArray())))
+        val similar = report(measures, Period(PeriodType.DAY, LocalDate.of(2026, 12, 3)), PARIS).similarWinter!!
+        assertEquals(Comparison(actual = 12.0, usual = 6.0, days = 1), similar.comparison)
+        assertEquals(5, similar.others.size)
+    }
+
+    @Test
     fun `une période d'avant mesurée en partie ne sert pas de comparaison`() {
         val measures = BackupFormat.measures(listOf(file("2026-12-16T10:00" to inside(20.0), "2026-12-22T10:00" to inside(18.0))), emptyList())
         assertNull(report(measures, Period(PeriodType.WEEK, LocalDate.of(2026, 12, 21)), PARIS).previous)

@@ -31,7 +31,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Vérifie les écrans avec le logement d'exemple, et en garde des images dans build/captures. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "fr-rFR-w400dp-h1500dp-xhdpi", application = android.app.Application::class)
+@Config(qualifiers = "fr-rFR-w400dp-h2300dp-xhdpi", application = android.app.Application::class)
 class ScreensTest {
     @get:Rule
     val compose = createComposeRule()
@@ -72,11 +72,11 @@ class ScreensTest {
     @Config(qualifiers = "+night")
     fun `toucher un graphique donne sa valeur`() {
         showMeasures()
-        compose.onNodeWithText("Mois").performClick()
-        compose.onNodeWithContentDescription("Chauffage", substring = true).performScrollTo().performTouchInput { down(center); up() }
+        compose.onNodeWithText("Semaine").performClick()
+        compose.onNodeWithContentDescription("Total de chauffage", substring = true).performScrollTo().performTouchInput { down(center); up() }
         compose.onNodeWithText("décembre : ", substring = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("Courbe", substring = true).performTouchInput { down(centerRight / 2f); up() }
-        capture("mois-sombre")
+        capture("semaine-sombre")
     }
 
     @Test

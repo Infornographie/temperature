@@ -11,7 +11,13 @@ data class Summary(
     val indoorMax: Double?,
     val outdoorMin: Double?,
     val outdoorMax: Double?,
+    /** Heures passées au-dessus de [HOT] et de [VERY_HOT] à l'intérieur. */
+    val hotHours: Double,
+    val veryHotHours: Double,
 )
+
+const val HOT = 26
+const val VERY_HOT = 28
 
 fun summarize(measures: Measures): Summary {
     val (indoor, outdoor) = measures
@@ -28,6 +34,8 @@ fun summarize(measures: Measures): Summary {
         indoorMax = inside.maxOrNull(),
         outdoorMin = outside.minOrNull(),
         outdoorMax = outside.maxOrNull(),
+        hotHours = inside.count { it > HOT } * IndoorReading.HOURS,
+        veryHotHours = inside.count { it > VERY_HOT } * IndoorReading.HOURS,
     )
 }
 

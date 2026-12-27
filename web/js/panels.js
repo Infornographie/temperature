@@ -55,8 +55,9 @@ export function showCoverage({ period, span, wantsComparison, previous }){
 function similarSentence(comparison, format, measure, likeness){
   if (!comparison) return 'Pas assez d\'autres jours comparables pour situer cette période.';
   const { actual, usual, days } = comparison;
+  const gap = format(actual) === format(usual) ? 'autant' : `${format(Math.abs(actual - usual))} de ${actual > usual ? 'plus' : 'moins'}`;
   return `<b>${format(actual)}</b> ${measure}, contre <b>${format(usual)}</b> les autres jours ${likeness} : `
-    + `${format(Math.abs(actual - usual))} de ${actual > usual ? 'plus' : 'moins'}. ${days > 1 ? `${days} jours comparés.` : '1 jour comparé.'}`;
+    + `${gap}. ${days > 1 ? `${days} jours comparés.` : '1 jour comparé.'}`;
 }
 export const showSimilarWinter = comparison =>
   fill('similar-winter-text', similarSentence(comparison, duration, 'de chauffe par jour', 'aussi froids'));

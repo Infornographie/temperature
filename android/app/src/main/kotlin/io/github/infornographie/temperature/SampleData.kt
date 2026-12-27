@@ -43,7 +43,7 @@ private fun outdoor(time: Long): Double {
 private fun setpoint(time: Long): Double {
     val month = Instant.ofEpochSecond(time).atOffset(ZoneOffset.UTC).monthValue
     val home = hour(time) in 5.0..8.0 || hour(time) in 16.0..21.0
-    return if (month in 5..9) 12.0 else if (home) 20.0 else 17.0
+    return if (month in 5..9) 7.0 else if (home) 20.0 else 17.0
 }
 
 private fun rain(time: Long) = max(0.0, sin(time / 86400.0 * 1.3) + sin(time / 86400.0 * 0.37) - 1.1) * max(0.0, sin(time / 9000.0)) * 3

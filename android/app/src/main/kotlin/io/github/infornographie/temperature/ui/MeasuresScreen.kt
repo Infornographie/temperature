@@ -51,9 +51,10 @@ fun MeasuresScreen(state: ScreenState, onRefresh: () -> Unit, onType: (PeriodTyp
                 PeriodBar(report.period, state.hasPrevious, state.hasNext, onType, onMove)
                 partialNote(measures, report.period, state.zone)?.let { Note(it) }
                 PeriodFigures(report)
-                TemperatureChart(report)
-                HeatChart(report)
-                RainChart(report)
+                MainChart(report)
+                TotalCharts(report)
+                report.similarWinter?.let { SimilarWinterChart(it) }
+                report.similarSummer?.let { SimilarSummerChart(it) }
             } else if (measures != null && !state.refreshing) {
                 Text("Aucune mesure dans le dossier Dropbox de l'appli.")
                 Note("Sur le PC, indique ce dossier comme dossier de sauvegarde dans la configuration, puis reviens ici.")

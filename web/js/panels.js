@@ -15,7 +15,7 @@ export function showStats({ indoor, weather }){
     ['Temp. intérieure moy.', show(mean(indoor.map(r => r.t_int)), 1, '°C')],
     ['Temp. extérieure moy.', show(mean(weather.map(r => r.t_ext)), 1, '°C')],
     ['Écart moyen', showSigned(mean(indoor.map(r => r.gap)), '°')],
-    ['Pluie cumulée', show(sum(weather.map(r => r.rr1)), 1, ' mm')],
+    ['Pluie cumulée', show(weather.length ? sum(weather.map(r => r.rr1)) : null, 1, ' mm')],
     ['Chauffage actif', show(heat === null ? null : heat * 100, 0, '%')],
     ['Anomalies chaudes', count('chaude')],
     ['Anomalies froides', count('froide')]

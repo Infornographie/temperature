@@ -21,6 +21,8 @@
 
 - **Anomalies** : les saisons partagent la même référence, le chauffage n'est pas pris en compte et les
   relevés d'un même épisode sont comptés un par un. À revoir avec l'étape 4.
+- **Vitesses en vue mois et année** : la moyenne d'une journée entière est presque nulle, la courbe n'apprend
+  rien. À remplacer par la vitesse de chauffe le jour et de refroidissement la nuit, avec l'étape 4.
 - **Chart.js vient d'un CDN** : sans Internet, pas de graphiques. À embarquer dans le dépôt.
 - **Clés en clair** dans `config.json` : acceptable en local, à revoir si le programme est distribué.
 - **Fichiers réécrits en entier** à chaque collecte : sans effet visible aujourd'hui (moins de 1 Mo pour

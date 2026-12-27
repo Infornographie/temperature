@@ -1,13 +1,15 @@
 // Transforme les points bruts en deux séries indépendantes :
 //   weather : une ligne par heure Météo-France { ts, date, t_ext, rr1, rateExt, isDay }
-//   indoor  : une ligne par demi-heure Netatmo { ts, date, t_int, t_ext, gap, heatShare, rateInt, isDay }
+//   indoor  : une ligne par demi-heure Netatmo { ts, date, t_int, t_ext, gap, setpoint, heatHours, rateInt, isDay }
 // La pluie et la température extérieure se lisent dans weather. Le t_ext de indoor est interpolé,
 // uniquement pour calculer l'écart int - ext au même instant.
 
+export const READING_HOURS = 0.5;     // durée couverte par un relevé Netatmo
 const MAX_INTERPOLATION = 3 * 3600;   // au-delà, le trou météo est trop long pour deviner
 const MAX_EDGE = 3600;                // au bord des données, on accepte le relevé le plus proche
 const MIN_RATE_STEP = 1200;           // en dessous, le bruit du capteur devient une vitesse absurde
 const MAX_RATE_STEP = 5400;
+const FROST_GUARD = 7;                // consigne hors gel : le chauffage est éteint, elle ne demande rien
 
 function toNumber(value){
   const n = parseFloat(value);
@@ -47,18 +49,25 @@ function outdoorReader(weather){
   };
 }
 
-function heatShare(point){
+function heatHours(point){
   const on = toNumber(point.boiler_on) ?? 0, off = toNumber(point.boiler_off) ?? 0;
-  return on + off > 0 ? on / (on + off) : null;
+  return on + off > 0 ? on / (on + off) * READING_HOURS : null;
+}
+
+function setpoint(point){
+  const value = toNumber(point.sp_temp);
+  return value > FROST_GUARD ? value : null;
 }
 
 export function buildMeasures(netatmoPoints, meteoPoints, isDaytime){
   const weather = sortedRows(meteoPoints, p => ({ t_ext: toNumber(p.t_ext), rr1: toNumber(p.rr1) }));
   addRates(weather, 't_ext', 'rateExt');
 
-  const indoor = sortedRows(netatmoPoints, p => ({ t_int: toNumber(p.t_int), heatShare: heatShare(p) }))
+  const indoor = sortedRows(netatmoPoints, p => ({ t_int: toNumber(p.t_int), setpoint: setpoint(p), heatHours: heatHours(p) }))
     .filter(r => r.t_int !== null);
   addRates(indoor, 't_int', 'rateInt');
+  // Une demi-heure chauffée ne dit rien de l'isolation ni des protections : sa vitesse est écartée.
+  indoor.forEach((row, i) => { if (indoor[i - 1]?.heatHours > 0) row.rateInt = null; });
 
   const outdoorAt = outdoorReader(weather);
   for (const row of indoor){

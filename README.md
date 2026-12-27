@@ -20,12 +20,12 @@ serveur tiers, à part les appels aux APIs officielles, et la copie dans ton Dro
 
 - Récupération automatique via les APIs officielles Netatmo et Météo-France (DPClim + DPObs)
 - Cache local incrémental — pas de retéléchargement à chaque ouverture
-- Navigation Jour / Semaine / Mois / Année, avec comparaison à la période précédente
-- Écart intérieur/extérieur, tendance (moyenne glissante), détection d'anomalies chaudes/froides
-  (par rapport à l'écart habituel observé à une température extérieure donnée, pas un seuil fixe)
-- Vitesse de réchauffement/refroidissement (°C/h)
-- Profil horaire moyen (cycle jour/nuit), calculé sur le vrai lever/coucher du soleil du lieu
-- % de temps chauffage actif, pluie cumulée
+- Navigation Jour / Semaine / Mois / Année, avec comparaison à la période précédente, au même stade
+- Températures intérieure, extérieure et consigne ; heures de chauffe et pluie, chacune dans son graphique
+- Comparaison à météo semblable : heures de chauffe selon le froid, chaleur intérieure selon la chaleur dehors
+- Vitesse à laquelle le logement se réchauffe le jour et refroidit la nuit, hors chauffe (°C/h)
+- Journée type, et moyennes jour / nuit selon le vrai lever/coucher du soleil du lieu
+- Anomalies : épisodes inhabituels pour la météo et l'heure, que ni le chauffage ni la consigne n'expliquent
 
 ## Prérequis
 

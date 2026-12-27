@@ -1,10 +1,10 @@
-// Périodes affichées (jour, semaine, mois, année) et découpage de chacune en tranches de graphique.
-import { mean, sum } from './stats.js';
-
-const DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
-const MONTHS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
+// Périodes affichées (jour, semaine, mois, année) et découpage de chacune en tranches :
+// fine pour les courbes, coarse pour les barres, qui s'additionnent. L'appli Android utilise le même découpage.
+import { clock, longDay, monthInitials, monthName, fullDay, shortDay, weekdayName, moment } from './formats.js';
 
 const weekday = date => (date.getDay() + 6) % 7;   // lundi = 0
+const dayNumber = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
+const daysBetween = (start, date) => dayNumber(date) - dayNumber(start);
 
 function addDays(date, n){
   const d = new Date(date);
@@ -18,112 +18,91 @@ function addMonths(date, n){
   return new Date(date.getFullYear(), date.getMonth() + n, Math.min(date.getDate(), lastDay));
 }
 
+// Les tranches suivent l'horloge : un jour en compte toujours autant, même au changement d'heure.
+const HALF_HOUR = {
+  index: (start, d) => daysBetween(start, d) * 48 + d.getHours() * 2 + (d.getMinutes() >= 30 ? 1 : 0),
+  date: (start, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate(), 0, i * 30)
+};
+const HOUR = {
+  index: (start, d) => daysBetween(start, d) * 24 + d.getHours(),
+  date: (start, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate(), i)
+};
+const DAY = {
+  index: daysBetween,
+  date: (start, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)
+};
+const MONTH = {
+  index: (start, d) => d.getMonth() - start.getMonth(),
+  date: (start, i) => new Date(start.getFullYear(), start.getMonth() + i, 1)
+};
+
+// mark : repère sous l'axe, vide pour une tranche qui n'en porte pas. name : titre de l'infobulle.
+const everyFiveDays = d => d.getDate() === 1 || d.getDate() % 5 === 0 ? String(d.getDate()) : '';
+const everyTwoHours = d => d.getMinutes() === 0 && d.getHours() % 2 === 0 ? `${d.getHours()} h` : '';
+const monthStart = d => d.getDate() === 1 ? monthInitials(d) : '';
+const hourSpan = d => `${d.getHours()} h à ${d.getHours() + 1} h`;
+
 const PERIODS = {
   day: {
     start: d => new Date(d.getFullYear(), d.getMonth(), d.getDate()),
     shift: addDays,
-    count: () => 48,
-    bucket: d => d.getHours() * 2 + (d.getMinutes() >= 30 ? 1 : 0),
-    bucketDate: (start, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate(), 0, i * 30),
-    label: i => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`,
-    trendWindow: 4, rateWindow: 3
+    fine: { slot: HALF_HOUR, mark: everyTwoHours, name: clock },
+    coarse: { slot: HOUR, mark: everyTwoHours, name: hourSpan }
   },
   week: {
     start: d => new Date(d.getFullYear(), d.getMonth(), d.getDate() - weekday(d)),
     shift: (d, n) => addDays(d, 7 * n),
-    count: () => 168,
-    bucket: d => weekday(d) * 24 + d.getHours(),
-    bucketDate: (start, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate(), i),
-    label: i => i % 24 === 0 ? DAYS[i / 24] : '',
-    trendWindow: 48, rateWindow: 5
+    fine: { slot: HOUR, mark: d => d.getHours() === 0 ? weekdayName(d) : '', name: moment },
+    coarse: { slot: DAY, mark: weekdayName, name: longDay }
   },
   month: {
     start: d => new Date(d.getFullYear(), d.getMonth(), 1),
     shift: addMonths,
-    count: start => new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate(),
-    bucket: d => d.getDate() - 1,
-    bucketDate: (start, i) => new Date(start.getFullYear(), start.getMonth(), i + 1),
-    label: i => String(i + 1),
-    trendWindow: 7, rateWindow: 3
+    fine: { slot: DAY, mark: everyFiveDays, name: longDay },
+    coarse: { slot: DAY, mark: everyFiveDays, name: longDay }
   },
   year: {
     start: d => new Date(d.getFullYear(), 0, 1),
     shift: (d, n) => addMonths(d, 12 * n),
-    count: () => 12,
-    bucket: d => d.getMonth(),
-    bucketDate: (start, i) => new Date(start.getFullYear(), i, 1),
-    label: i => MONTHS[i],
-    trendWindow: 3, rateWindow: 2
+    fine: { slot: DAY, mark: monthStart, name: longDay },
+    coarse: { slot: MONTH, mark: monthStart, name: monthName }
   }
 };
 
-export const PERIOD_TYPES = Object.keys(PERIODS);
 export const shiftDate = (type, date, n) => PERIODS[type].shift(date, n);
+
+function cut({ slot, mark, name }, start, end){
+  const count = slot.index(start, new Date(end - 1)) + 1;
+  const dates = Array.from({ length: count }, (_, i) => slot.date(start, i));
+  return { count, dates, index: date => slot.index(start, date), marks: dates.map(mark), names: dates.map(name) };
+}
 
 export function getPeriod(type, anchor){
   const spec = PERIODS[type];
   const start = spec.start(anchor);
-  const count = spec.count(start);
-  const indexes = Array.from({ length: count }, (_, i) => i);
-  return {
-    type, start, count,
-    end: spec.shift(start, 1),
-    bucket: spec.bucket,
-    labels: indexes.map(spec.label),
-    dates: indexes.map(i => spec.bucketDate(start, i)),
-    trendWindow: spec.trendWindow,
-    rateWindow: spec.rateWindow
-  };
+  const end = spec.shift(start, 1);
+  return { type, start, end, fine: cut(spec.fine, start, end), coarse: cut(spec.coarse, start, end) };
 }
 
-export function selectPeriod(measures, period){
-  const inside = r => r.date >= period.start && r.date < period.end;
-  return { indoor: measures.indoor.filter(inside), weather: measures.weather.filter(inside) };
+export const contains = ({ start, end }, date) => date >= start && date < end;
+
+export function select({ indoor, weather }, start, end){
+  const inside = r => contains({ start, end }, r.date);
+  return { indoor: indoor.filter(inside), weather: weather.filter(inside) };
 }
 
-// Une valeur par tranche de graphique, null quand la tranche est vide.
-export function aggregate({ indoor, weather }, period){
-  const inside = Array.from({ length: period.count }, () => []);
-  const outside = Array.from({ length: period.count }, () => []);
-  for (const row of indoor) inside[period.bucket(row.date)].push(row);
-  for (const row of weather) outside[period.bucket(row.date)].push(row);
-  return period.dates.map((_, i) => {
-    const heat = mean(inside[i].map(r => r.heatShare));
-    return {
-      t_int: mean(inside[i].map(r => r.t_int)),
-      t_ext: mean(outside[i].map(r => r.t_ext)),
-      gap: mean(inside[i].map(r => r.gap)),
-      rr1: sum(outside[i].map(r => r.rr1)),
-      heatPct: heat === null ? null : heat * 100,
-      rateInt: mean(inside[i].map(r => r.rateInt)),
-      rateExt: mean(outside[i].map(r => r.rateExt))
-    };
-  });
+// Regroupe les valeurs d'un champ par tranche. Une tranche sans mesure vaut null.
+export function slice(rows, slots, field, merge, dateOf = row => row.date){
+  const values = Array.from({ length: slots.count }, () => []);
+  for (const row of rows){
+    if (row[field] === null) continue;
+    values[Math.min(slots.count - 1, Math.max(0, slots.index(dateOf(row))))].push(row[field]);
+  }
+  return values.map(v => v.length ? merge(v) : null);
 }
-
-export function hourlyProfile({ indoor, weather }){
-  const at = (rows, hour, field) => mean(rows.filter(r => r.date.getHours() === hour).map(r => r[field]));
-  return Array.from({ length: 24 }, (_, h) => ({ t_int: at(indoor, h, 't_int'), t_ext: at(weather, h, 't_ext') }));
-}
-
-const LABEL_FORMATS = {
-  day: { weekday: 'short', day: '2-digit', month: 'long', year: 'numeric' },
-  month: { month: 'long', year: 'numeric' },
-  year: { year: 'numeric' }
-};
 
 export function periodLabel({ type, start, end }){
-  if (type !== 'week') return start.toLocaleDateString('fr-FR', LABEL_FORMATS[type]);
-  const from = start.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
-  const to = addDays(end, -1).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
-  return `Semaine du ${from} au ${to}`;
+  if (type === 'day') return `${weekdayName(start)} ${fullDay(start)}`;
+  if (type === 'week') return `Semaine du ${shortDay(start)} au ${shortDay(addDays(end, -1))}`;
+  return type === 'month' ? monthName(start) : String(start.getFullYear());
 }
-
-const BUCKET_FORMATS = {
-  day: { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' },
-  week: { weekday: 'long', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' },
-  month: { weekday: 'long', day: '2-digit', month: 'long' },
-  year: { month: 'long', year: 'numeric' }
-};
-
-export const bucketLabel = (period, i) => period.dates[i].toLocaleString('fr-FR', BUCKET_FORMATS[period.type]);

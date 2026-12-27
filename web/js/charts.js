@@ -1,133 +1,129 @@
-// Les quatre graphiques (Chart.js, chargé par index.html).
-import { movingAverage } from './stats.js';
-import { bucketLabel, hourlyProfile } from './periods.js';
+// Les graphiques d'une période, un par question.
+import { fillSingleGaps, mean, smooth, sum } from './stats.js';
+import { slice } from './periods.js';
+import { degrees, duration, fullDay, millimetres, number, signedDegrees, signedSpeed } from './formats.js';
+import { COLOR, bars, draw, drawSlots, line, previousBars, previousLine, valueAxis } from './chart.js';
 
-const COLOR = {
-  text: '#e9e6dd', muted: '#8b93a1', grid: '#2b323d',
-  indoor: '#e0a34e', outdoor: '#4fa8b0', indoorTrend: '#f5c98a', outdoorTrend: '#9adfe4',
-  rain: '#6d7ea8', rainFill: 'rgba(109,126,168,0.25)', heat: '#c9515a', heatFill: 'rgba(201,81,90,0.25)',
-  hot: '#d9614f', cold: '#5f8fd9', previousGap: '#5f6b7a'
-};
-const UNITS = { temp: '°', rate: '°C/h', rain: ' mm', heat: '%' };
-const charts = {};
+const curve = (rows, slots, field) => fillSingleGaps(slice(rows, slots, field, mean));
 
-const field = (buckets, name) => buckets.map(b => b[name]);
-const signed = (value, digits = 1) => (value >= 0 ? '+' : '') + value.toFixed(digits);
-
-function line(label, data, color, options = {}){
-  return { label, data, borderColor: color, backgroundColor: 'transparent', pointRadius: 0, borderWidth: 1.6, spanGaps: true, ...options };
-}
-const bars = (label, data, color, fill, axis, unit) =>
-  ({ label, data, type: 'bar', borderColor: color, backgroundColor: fill, borderWidth: 1, yAxisID: axis, unit });
-const dots = (label, data, dates, color) =>
-  ({ label, data, dates, borderColor: color, backgroundColor: color, pointRadius: 4, pointHoverRadius: 6, showLine: false, signed: true });
-
-const xAxis = { ticks: { color: COLOR.muted, maxTicksLimit: 14 }, grid: { color: COLOR.grid } };
-const yAxis = (title, range = {}) =>
-  ({ ticks: { color: COLOR.muted }, grid: { color: COLOR.grid }, title: { display: true, text: title, color: COLOR.muted }, ...range });
-
-// Une tranche sans mesure n'a pas de ligne dans l'infobulle. Selon le graphique, Chart.js donne null, undefined ou NaN.
-export const hasValue = ({ parsed }) => Number.isFinite(parsed.y);
-
-export function tooltipLabel({ dataset, parsed }){
-  const value = dataset.signed ? signed(parsed.y) : parsed.y.toFixed(dataset.unit === UNITS.heat ? 0 : 1);
-  return `${dataset.label}: ${value}${dataset.unit ?? UNITS.temp}`;
+export function drawTemperatures({ period, selection, previous, scales }){
+  const { fine } = period;
+  // La consigne garde sa valeur jusqu'à la suivante : des paliers, sauf quand une tranche est une moyenne du jour.
+  const stepped = period.type === 'day' || period.type === 'week';
+  const datasets = [
+    line('Intérieur', curve(selection.indoor, fine, 't_int'), COLOR.indoor),
+    line('Extérieur', curve(selection.weather, fine, 't_ext'), COLOR.outdoor)
+  ];
+  const setpoint = curve(selection.indoor, fine, 'setpoint');
+  if (setpoint.some(v => v !== null)) datasets.push(line('Consigne', setpoint, COLOR.text, { borderDash: [5, 4], borderWidth: 1.5, stepped }));
+  if (previous) datasets.push(
+    previousLine('Intérieur', curve(previous.selection.indoor, previous.period.fine, 't_int'), COLOR.indoor),
+    previousLine('Extérieur', curve(previous.selection.weather, previous.period.fine, 't_ext'), COLOR.outdoor)
+  );
+  drawSlots('chart-temp', fine, { datasets, y: valueAxis('°C', scales.temp) });
 }
 
-function draw(id, { labels, datasets, scales, title }){
-  charts[id]?.destroy();
-  charts[id] = new Chart(document.getElementById(id), {
-    type: 'line',
-    data: { labels, datasets },
-    options: {
-      responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-      scales: { x: xAxis, ...scales },
-      plugins: { legend: { labels: { color: COLOR.text } }, tooltip: { filter: hasValue, callbacks: { title, label: tooltipLabel } } }
-    }
+export function drawHeating({ period, selection, previous }){
+  // À l'échelle d'une heure, les minutes parlent mieux que des fractions d'heure.
+  const inMinutes = period.type === 'day';
+  const factor = inMinutes ? 60 : 1;
+  const heat = (rows, slots) => slice(rows, slots, 'heatHours', values => sum(values) * factor);
+  const format = value => duration(value / factor);
+  const datasets = [bars('Chauffage', heat(selection.indoor, period.coarse), COLOR.heat, format)];
+  if (previous) datasets.unshift(previousBars('Chauffage', heat(previous.selection.indoor, previous.period.coarse), COLOR.heat, format));
+  drawSlots('chart-heat', period.coarse, {
+    datasets, y: valueAxis(inMinutes ? 'minutes' : 'heures', { beginAtZero: true, ...(inMinutes ? { max: 60 } : { suggestedMax: 1 }) })
   });
 }
 
-const bucketTitle = period => items => items.length ? bucketLabel(period, items[0].dataIndex) : '';
+export function drawRain({ period, selection, previous }){
+  // La pluie datée de 15 h est tombée entre 14 h et 15 h.
+  const rain = (rows, slots) => slice(rows, slots, 'rr1', sum, row => new Date(row.date - 1000));
+  const datasets = [bars('Pluie', rain(selection.weather, period.coarse), COLOR.rain, millimetres)];
+  if (previous) datasets.unshift(previousBars('Pluie', rain(previous.selection.weather, previous.period.coarse), COLOR.rain, millimetres));
+  drawSlots('chart-rain', period.coarse, { datasets, y: valueAxis('mm', { beginAtZero: true, suggestedMax: 1 }) });
+}
 
-export function drawTemperatures({ period, buckets, previous, scales, rainMax }){
-  const trend = (name, label, color) =>
-    line(label, movingAverage(field(buckets, name), period.trendWindow), color, { borderDash: [6, 4], hidden: true });
-  const datasets = [
-    line('Intérieur', field(buckets, 't_int'), COLOR.indoor),
-    line('Extérieur', field(buckets, 't_ext'), COLOR.outdoor),
-    trend('t_int', 'Tendance intérieur', COLOR.indoorTrend),
-    trend('t_ext', 'Tendance extérieur', COLOR.outdoorTrend),
-    bars('Pluie', field(buckets, 'rr1'), COLOR.rain, COLOR.rainFill, 'rain', UNITS.rain),
-    bars('Chauffage actif', field(buckets, 'heatPct'), COLOR.heat, COLOR.heatFill, 'heat', UNITS.heat)
-  ];
-  if (previous) datasets.push(
-    line('Intérieur (période préc.)', field(previous, 't_int'), COLOR.indoor, { borderDash: [4, 3], borderWidth: 1.2 }),
-    line('Extérieur (période préc.)', field(previous, 't_ext'), COLOR.outdoor, { borderDash: [4, 3], borderWidth: 1.2 })
-  );
-  draw('chart-temp', {
-    labels: period.labels, datasets, title: bucketTitle(period),
-    scales: {
-      y: yAxis('°C', scales.temp),
-      rain: { ...yAxis('mm (log)', { min: 0.1, max: rainMax }), type: 'logarithmic', position: 'right', grid: { display: false } },
-      heat: { display: false, min: 0, max: 100 }
-    }
+// Un point par journée complète : la période affichée en couleur, toutes les autres en gris.
+export function drawSimilarDays(id, { days, isShown, x, y, color, xTitle, yTitle, format }){
+  const known = days.filter(d => d[x] !== null && d[y] !== null);
+  const dots = (label, rows, options) => ({
+    label, data: rows.map(d => ({ x: d[x], y: d[y] })), pointRadius: 5, pointHoverRadius: 7, pointBorderColor: COLOR.surface, ...options,
+    notes: rows.map(d => `${fullDay(d.date)} : ${format(d[y])} pour ${degrees(d[x])} dehors`)
+  });
+  draw(id, {
+    type: 'scatter',
+    datasets: [
+      dots('Période affichée', known.filter(d => isShown(d.date)), { backgroundColor: color }),
+      dots('Autres jours', known.filter(d => !isShown(d.date)), { backgroundColor: COLOR.other })
+    ],
+    interaction: { mode: 'nearest', intersect: true },
+    title: () => '',
+    scales: { x: valueAxis(xTitle), y: valueAxis(yTitle) }
   });
 }
 
 export function drawHourlyProfile({ selection, scales }){
-  const profile = hourlyProfile(selection);
-  const labels = profile.map((_, h) => `${String(h).padStart(2, '0')}h`);
-  draw('chart-hourly', {
-    labels, title: items => items[0]?.label ?? '',
-    datasets: [
-      line('Intérieur (moy.)', field(profile, 't_int'), COLOR.indoor, { borderWidth: 2 }),
-      line('Extérieur (moy.)', field(profile, 't_ext'), COLOR.outdoor, { borderWidth: 2 })
-    ],
-    scales: { y: yAxis('°C', scales.temp) }
-  });
-}
-
-export function drawRates({ period, buckets, previous }){
-  const smooth = (source, name) => movingAverage(field(source, name), period.rateWindow);
-  const rate = { signed: true, unit: UNITS.rate };
+  const hours = Array.from({ length: 24 }, (_, h) => `${h} h`);
+  const slots = { count: 24, index: date => date.getHours(), names: hours, marks: hours.map((name, h) => h % 2 ? '' : name) };
   const datasets = [
-    line('Vitesse intérieur', smooth(buckets, 'rateInt'), COLOR.indoor, { ...rate, borderWidth: 2 }),
-    line('Vitesse extérieur', smooth(buckets, 'rateExt'), COLOR.outdoor, { ...rate, borderWidth: 1.3 })
+    line('Intérieur', slice(selection.indoor, slots, 't_int', mean), COLOR.indoor),
+    line('Extérieur', slice(selection.weather, slots, 't_ext', mean), COLOR.outdoor)
   ];
-  if (previous) datasets.push(
-    line('Vitesse intérieur (préc.)', smooth(previous, 'rateInt'), COLOR.indoor, { ...rate, borderDash: [4, 3], borderWidth: 1 })
-  );
-  draw('chart-rate', { labels: period.labels, datasets, title: bucketTitle(period), scales: { y: yAxis('°C/h (lissé)') } });
+  const setpoint = slice(selection.indoor, slots, 'setpoint', mean);
+  if (setpoint.some(v => v !== null)) datasets.push(line('Consigne', setpoint, COLOR.text, { borderDash: [5, 4], borderWidth: 1.5 }));
+  drawSlots('chart-hourly', slots, { datasets, y: valueAxis('°C', scales.temp) });
 }
 
-// Une anomalie par tranche : la plus marquée, avec son heure exacte pour l'infobulle.
-function strongestAnomalies(indoor, period, kind){
-  const strongest = Array(period.count).fill(null);
-  for (const row of indoor){
-    if (row.anomalyKind !== kind) continue;
-    const i = period.bucket(row.date);
-    if (!strongest[i] || Math.abs(row.gap - row.expectedGap) > Math.abs(strongest[i].gap - strongest[i].expectedGap)) strongest[i] = row;
+// Sur un jour, la vitesse au fil des heures. Au-delà, sa moyenne le jour et la nuit : sur 24 h elle est presque nulle.
+export function drawRates({ period, selection, previous }){
+  const { indoor, weather } = selection;
+  const y = valueAxis('°C/h', { grid: { color: ({ tick }) => tick?.value === 0 ? COLOR.muted : COLOR.grid } });
+  if (period.type === 'day'){
+    const rate = (label, rows, slots, field, color) => line(label, smooth(curve(rows, slots, field)), color, { format: signedSpeed });
+    const datasets = [
+      rate('Intérieur', indoor, period.fine, 'rateInt', COLOR.indoor),
+      rate('Extérieur', weather, period.fine, 'rateExt', COLOR.outdoor)
+    ];
+    return drawSlots('chart-rate', period.fine, { datasets, y });
   }
-  return { gaps: strongest.map(r => r?.gap ?? null), dates: strongest.map(r => r?.date ?? null) };
+  const speed = (isDay, { selection: chosen, period: { coarse } }) => slice(chosen.indoor.filter(r => r.isDay === isDay), coarse, 'rateInt', mean);
+  const shown = { selection, period };
+  const datasets = [
+    bars('Le jour', speed(true, shown), COLOR.indoor, signedSpeed),
+    bars('La nuit', speed(false, shown), COLOR.muted, signedSpeed)
+  ];
+  // En vue mois, quatre barres par jour seraient illisibles.
+  if (previous && period.type !== 'month') datasets.push(
+    previousBars('Le jour', speed(true, previous), COLOR.indoor, signedSpeed),
+    previousBars('La nuit', speed(false, previous), COLOR.muted, signedSpeed)
+  );
+  drawSlots('chart-rate', period.coarse, { datasets, y });
 }
 
-export function drawGap({ period, buckets, previous, selection, scales }){
-  const gaps = field(buckets, 'gap');
-  const hot = strongestAnomalies(selection.indoor, period, 'chaude');
-  const cold = strongestAnomalies(selection.indoor, period, 'froide');
-  const datasets = [
-    line('Écart (int - ext)', gaps, COLOR.muted, { signed: true }),
-    line('Tendance', movingAverage(gaps, period.trendWindow), COLOR.text, { signed: true, borderDash: [5, 4], hidden: true }),
-    dots('Anomalie chaude', hot.gaps, hot.dates, COLOR.hot),
-    dots('Anomalie froide', cold.gaps, cold.dates, COLOR.cold)
-  ];
-  if (previous) datasets.push(
-    line('Écart (période préc.)', field(previous, 'gap'), COLOR.previousGap, { signed: true, borderDash: [2, 3], borderWidth: 1.2 })
-  );
-  const title = items => {
-    const dated = items.find(item => item.dataset.dates?.[item.dataIndex]);
-    if (!dated) return bucketTitle(period)(items);
-    return dated.dataset.dates[dated.dataIndex].toLocaleString('fr-FR', { weekday: 'long', day: '2-digit', month: 'long', hour: '2-digit', minute: '2-digit' });
+// Un point par épisode, posé sur la courbe ; plusieurs dans la même tranche partagent leur point.
+function episodeDots(label, episodes, gaps, slots, color){
+  const notes = Array(slots.count).fill(null);
+  for (const { peak, delta } of episodes){
+    const i = slots.index(peak.date);
+    const note = `${label} : ${degrees(peak.t_int)} dedans, ${number(Math.abs(delta))}° de ${delta > 0 ? 'plus' : 'moins'} que d'habitude`;
+    notes[i] = notes[i] ? [notes[i], note].flat() : note;
+  }
+  return {
+    label, notes, data: gaps.map((gap, i) => notes[i] ? gap : null), showLine: false, order: -1, pointStyle: 'circle',
+    borderColor: COLOR.surface, backgroundColor: color, pointRadius: 6, pointHoverRadius: 7
   };
-  draw('chart-gap', { labels: period.labels, datasets, title, scales: { y: yAxis('°C', scales.gap) } });
+}
+
+export function drawGap({ period, selection, previous, scales, episodes }){
+  const { fine } = period;
+  const gaps = curve(selection.indoor, fine, 'gap');
+  const ofKind = kind => episodes.filter(e => e.kind === kind);
+  const datasets = [line('Écart', gaps, COLOR.muted, { format: signedDegrees })];
+  if (previous) datasets.push(
+    { ...previousLine('Écart', curve(previous.selection.indoor, previous.period.fine, 'gap'), COLOR.muted), format: signedDegrees }
+  );
+  if (ofKind('chaude').length) datasets.push(episodeDots('Anomalie chaude', ofKind('chaude'), gaps, fine, COLOR.hot));
+  if (ofKind('froide').length) datasets.push(episodeDots('Anomalie froide', ofKind('froide'), gaps, fine, COLOR.cold));
+  drawSlots('chart-gap', fine, { datasets, y: valueAxis('°C', scales.gap) });
 }

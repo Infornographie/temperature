@@ -23,8 +23,8 @@
 
 <main>
 
-  <div class="panel">
-    <h2>Configuration</h2>
+  <details class="panel" id="config">
+    <summary>Configuration</summary>
     <div class="row">
       <div><label for="cfg-name">Nom du logement</label><input type="text" id="cfg-name" data-config="home_name"></div>
       <div><label for="cfg-lat">Latitude</label><input type="number" step="any" id="cfg-lat" data-config="latitude"></div>
@@ -43,22 +43,15 @@
       <div><label for="cfg-na-secret">Netatmo client_secret</label><input type="password" id="cfg-na-secret" data-config="netatmo_client_secret" placeholder="Inchangé si vide"></div>
       <button id="connect-netatmo">Enregistrer + connecter Netatmo</button>
     </div>
-    <div id="msg"></div>
-  </div>
+  </details>
 
   <div id="sticky-controls">
-    <div class="panel">
-      <h2>Données</h2>
-      <div class="row">
-        <button id="refresh-btn">Rafraîchir (récupère les nouveaux points)</button>
-        <button class="secondary" id="reload-btn">Recharger depuis le cache local</button>
-      </div>
-    </div>
     <div class="panel period-bar">
       <div class="period-nav">
-        <button class="ghost" id="previous">&larr;</button>
+        <button class="ghost" id="previous" title="Période précédente">&larr;</button>
         <div class="period-label" id="period-label">—</div>
-        <button class="ghost" id="next">&rarr;</button>
+        <button class="ghost" id="next" title="Période suivante">&rarr;</button>
+        <button class="ghost" id="latest">Maintenant</button>
       </div>
       <div class="period-tabs">
         <button class="tab" data-type="day">Jour</button>
@@ -66,54 +59,73 @@
         <button class="tab" data-type="month">Mois</button>
         <button class="tab" data-type="year">Année</button>
       </div>
-      <label class="compare-toggle"><input type="checkbox" id="compare-toggle"> Comparer avec la période précédente</label>
+      <div class="period-actions">
+        <button id="refresh-btn">Rafraîchir</button>
+        <span id="msg"></span>
+        <label class="compare-toggle"><input type="checkbox" id="compare-toggle"> Comparer avec la période précédente</label>
+      </div>
     </div>
   </div>
 
   <div class="panel">
-    <h2>Chiffres clés de la période</h2>
+    <h2>Chiffres clés</h2>
     <div class="stat-grid" id="stat-grid"></div>
-    <div class="stat-grid" id="minmax-grid"></div>
+    <div class="legend-note" id="coverage"></div>
   </div>
 
   <div class="panel">
-    <h2>Courbes — température intérieure / extérieure</h2>
+    <h2>Températures</h2>
     <div class="chart-wrap"><canvas id="chart-temp"></canvas></div>
-    <div class="legend-note"><span class="dot-hot">■</span> intérieur &nbsp; <span class="dot-cold">■</span> extérieur &nbsp; <span class="dot-rain">■</span> pluie (échelle secondaire) &nbsp; (pointillés = période de comparaison)</div>
+  </div>
+
+  <div class="panel" id="panel-heat">
+    <h2>Chauffage <span>— temps pendant lequel le thermostat demande de la chaleur</span></h2>
+    <div class="chart-wrap small"><canvas id="chart-heat"></canvas></div>
+  </div>
+
+  <div class="panel" id="panel-similar-winter">
+    <h2>Chauffage à météo semblable <span>— un point par journée complète</span></h2>
+    <p class="finding" id="similar-winter-text"></p>
+    <div class="chart-wrap"><canvas id="chart-similar-winter"></canvas></div>
+    <div class="legend-note">Un point plus haut que ses voisins gris est un jour où tu as plus chauffé que d'habitude pour le même froid. Le soleil, la consigne et tes absences jouent aussi.</div>
+  </div>
+
+  <div class="panel" id="panel-similar-summer">
+    <h2>Chaleur à météo semblable <span>— un point par journée complète, à partir de 25 °C dehors</span></h2>
+    <p class="finding" id="similar-summer-text"></p>
+    <div class="chart-wrap"><canvas id="chart-similar-summer"></canvas></div>
+    <div class="legend-note">Un point plus bas que ses voisins gris est un jour où le logement est resté plus frais que d'habitude pour la même chaleur : c'est l'effet que tu cherches avec tes protections.</div>
   </div>
 
   <div class="panel">
-    <h2>Jour vs nuit <span>— moyennes, selon le lever et le coucher réels du soleil</span></h2>
+    <h2>Pluie</h2>
+    <div class="chart-wrap tiny"><canvas id="chart-rain"></canvas></div>
+  </div>
+
+  <div class="panel" id="panel-hourly">
+    <h2>Journée type <span>— moyenne de la période, heure par heure</span></h2>
+    <div class="chart-wrap small"><canvas id="chart-hourly"></canvas></div>
+  </div>
+
+  <div class="panel">
+    <h2>Jour et nuit <span>— selon le lever et le coucher réels du soleil</span></h2>
     <table class="daynight">
-      <thead><tr><th></th><th>Moy. jour ☀</th><th>Moy. nuit ☾</th><th>Écart jour/nuit</th></tr></thead>
+      <thead><tr><th></th><th>Jour ☀</th><th>Nuit ☾</th><th>Écart</th></tr></thead>
       <tbody id="daynight-body"></tbody>
     </table>
   </div>
 
   <div class="panel">
-    <h2>Profil horaire moyen <span>— cycle jour/nuit sur la période affichée</span></h2>
-    <div class="chart-wrap small"><canvas id="chart-hourly"></canvas></div>
-    <div class="legend-note">Moyenne, tous les jours de la période confondus, par heure de la journée — la façon la plus lisible de voir l'amplitude jour/nuit.</div>
-  </div>
-
-  <div class="panel">
-    <h2>Vitesse de réchauffement / refroidissement <span>— °C par heure</span></h2>
+    <h2>Vitesse à laquelle le logement se réchauffe ou refroidit <span>— hors chauffe</span></h2>
     <div class="chart-wrap small"><canvas id="chart-rate"></canvas></div>
-    <div class="legend-note">Positif = ça chauffe, négatif = ça refroidit. Utile pour comparer objectivement l'efficacité de tes protections (vitesse de chauffe le jour) et de la ventilation nocturne (vitesse de refroidissement la nuit).</div>
+    <div class="legend-note">Au-dessus de zéro, il se réchauffe. L'été, de bonnes protections réduisent la vitesse du jour, et une bonne aération creuse celle de la nuit. L'hiver, une nuit proche de zéro indique que la chaleur reste.</div>
   </div>
 
   <div class="panel">
-    <h2>Écart intérieur − extérieur, tendance et anomalies</h2>
-    <div class="chart-wrap"><canvas id="chart-gap"></canvas></div>
-    <div class="legend-note">Ligne pointillée = tendance (moyenne glissante). <span class="dot-alert-hot">■</span> anomalie chaude (int plus élevé qu'attendu) &nbsp; <span class="dot-alert-cold">■</span> anomalie froide (int plus bas qu'attendu)</div>
-  </div>
-
-  <div class="panel">
-    <h2>Anomalies de la période affichée</h2>
-    <div class="anomaly-cols">
-      <div><h3 class="dot-alert-hot">Chaudes</h3><div class="anomaly-list" id="anomaly-hot">—</div></div>
-      <div><h3 class="dot-alert-cold">Froides</h3><div class="anomaly-list" id="anomaly-cold">—</div></div>
-    </div>
+    <h2>Écart intérieur − extérieur et anomalies</h2>
+    <div class="chart-wrap small"><canvas id="chart-gap"></canvas></div>
+    <div class="legend-note">Une anomalie est un épisode d'au moins une heure, inhabituel pour cette météo et ce moment de la journée, que ni le chauffage ni la consigne n'expliquent.</div>
+    <div class="anomaly-list" id="anomaly-list"></div>
   </div>
 
 </main>

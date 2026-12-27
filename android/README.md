@@ -17,7 +17,8 @@ L'appli ne voit que son propre dossier Dropbox, pas le reste du compte.
    dropbox.appKey=ta_cle
    ```
 5. Dans l'appli, touche **Connecter Dropbox**. Dropbox crée alors le dossier `Applications/<nom de l'appli>`.
-6. Sur le PC, indique ce dossier comme dossier de sauvegarde dans la configuration.
+6. Sur le PC, indique ce dossier comme dossier de sauvegarde dans la configuration. S'il n'apparaît pas sur le PC,
+   coche-le dans la synchronisation sélective de Dropbox.
 
 Sans clé, l'appli fonctionne avec un logement d'exemple.
 

@@ -139,7 +139,7 @@ cache/                   ← tes mesures (jamais suivies par Git)
 ## Tests
 
 ```
-node --test
+node --test "tests/*.test.js"
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\serveur.tests.ps1
 ```
 ## Sécurité et vie privée

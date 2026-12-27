@@ -105,6 +105,10 @@ autre dossier peut être choisi dans la configuration. Les clés ne sont jamais 
 
 Le format et la restauration sont décrits dans [docs/SAUVEGARDE.md](docs/SAUVEGARDE.md).
 
+## Appli Android
+
+L'appli du dossier [android](android/README.md) lit cette sauvegarde pour suivre les mesures depuis un téléphone.
+
 ## Structure du projet
 
 ```
@@ -125,6 +129,7 @@ server/Netatmo.ps1       ← connexion et collecte Netatmo
 server/Http.ps1          ← routes et réponses HTTP
 web/                     ← le dashboard : calculs, périodes, échelles, graphiques, panneaux
 tests/                   ← tests des calculs, du stockage et de la sauvegarde
+android/                 ← l'appli Android
 docs/SAUVEGARDE.md       ← format de la sauvegarde
 config.example.json      ← clés de configuration et valeurs par défaut
 config.json              ← tes clés et ton logement (jamais suivi par Git)
@@ -134,7 +139,7 @@ cache/                   ← tes mesures (jamais suivies par Git)
 ## Tests
 
 ```
-node --test
+node --test "tests/*.test.js"
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\serveur.tests.ps1
 ```
 ## Sécurité et vie privée

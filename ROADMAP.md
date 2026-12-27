@@ -13,7 +13,8 @@
    - Pluie dans son propre graphique, à échelle normale.
    - Comparaison de deux périodes coupées à la même durée, et mention des années partielles.
    - Configuration repliée une fois connecté, messages à côté du bouton Rafraîchir.
-5. **Appli Android native** : lecture de la sauvegarde Dropbox, widget, alertes.
+5. ~~Appli Android native, qui lit la sauvegarde Dropbox~~ ([mode d'emploi](android/README.md)). Pistes si le besoin
+   se confirme : widget, alertes.
 
 ## Dette connue
 
@@ -27,3 +28,6 @@
   cache local ». À rendre automatique avec l'étape 4.
 - **Écriture d'un seul côté** : la sauvegarde suppose un seul PC. Deux PC qui collectent en même temps
   peuvent créer des copies en conflit dans Dropbox, que le programme ignore.
+- **Calculs en double** : l'appli Android refait en Kotlin une partie des calculs de `web/js`. À vérifier des deux
+  côtés avec un même jeu de mesures et de résultats attendus, dès que l'étape 4 ajoute un calcul commun.
+- **APK compilé à la main** et non réduit : à automatiser et à alléger avant de distribuer l'appli.

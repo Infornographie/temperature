@@ -1,4 +1,4 @@
-// Lancer avec : node --test
+// Lancer avec : node --test "tests/*.test.js"
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildMeasures } from '../web/js/measures.js';

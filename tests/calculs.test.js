@@ -6,6 +6,7 @@ import { markAnomalies } from '../web/js/anomalies.js';
 import { aggregate, getPeriod, selectPeriod, shiftDate } from '../web/js/periods.js';
 import { periodScales, rainScales } from '../web/js/scales.js';
 import { mean, sum } from '../web/js/stats.js';
+import { hasValue, tooltipLabel } from '../web/js/charts.js';
 
 const at = (y, m, d, h = 0, min = 0, s = 0) => new Date(y, m - 1, d, h, min, s).getTime() / 1000;
 const build = (netatmo, meteo) => buildMeasures(netatmo, meteo, () => true);
@@ -70,6 +71,12 @@ test('l\'échelle de pluie couvre la tranche la plus arrosée', () => {
   const scales = rainScales(weather);
   assert.equal(scales.day, 12);
   assert.equal(scales.month, 23);
+});
+
+test('l\'infobulle ignore les tranches vides, quelle que soit leur forme', () => {
+  for (const y of [null, undefined, NaN]) assert.equal(hasValue({ parsed: { y } }), false);
+  assert.equal(hasValue({ parsed: { y: 0 } }), true);
+  assert.equal(tooltipLabel({ dataset: { label: 'Chauffage actif', unit: '%' }, parsed: { y: 42.4 } }), 'Chauffage actif: 42%');
 });
 
 test('un écart franchement inhabituel est signalé', () => {

@@ -38,7 +38,11 @@ function ConvertFrom-DPClimCsv([string]$csv) {
 
 function Get-DPClimPoints([int]$since) {
     $until = (Get-UnixTime) - $DPClimDelay
-    if ($until -le $since) { return @{} }
+    if ($until -le $since) {
+        Write-Log "[Meteo-France] historique deja a jour"
+        return @{}
+    }
+    Write-Log "[Meteo-France] historique demande du $(Format-LocalTime $since) au $(Format-LocalTime $until)"
     $headers = Get-MeteoHeaders
     $query = "id-station=$($Global:Config.meteofrance_station_id)" +
         "&date-deb-periode=$(Format-MeteoHour $since)&date-fin-periode=$(Format-MeteoHour $until)"
@@ -50,7 +54,11 @@ function Get-DPClimPoints([int]$since) {
         Start-Sleep -Seconds 3
         try { $csv = Invoke-RestMethod -Uri "$MeteoApi/DPClim/v1/commande/fichier?id-cmde=$orderId" -Headers $headers }
         catch { Write-Log "[Meteo-France] fichier pas encore pret ($($_.Exception.Message))"; continue }
-        if ($csv) { return ConvertFrom-DPClimCsv $csv }
+        if ($csv) {
+            $points = ConvertFrom-DPClimCsv $csv
+            Write-Log "[Meteo-France] $($points.Count) heure(s) d'historique recue(s)"
+            return $points
+        }
     }
     throw "Fichier DPClim jamais pret (commande $orderId)"
 }
@@ -71,6 +79,7 @@ function Get-DPObsPoints {
         $time = [DateTimeOffset]::Parse($entry.validity_time, [Globalization.CultureInfo]::InvariantCulture).ToUnixTimeSeconds()
         $points["$time"] = @{ t_ext = [Math]::Round($entry.t - 273.15, 1); rr1 = $entry.rr1; provisional = $true }
     }
+    Write-Log "[Meteo-France] $($points.Count) heure(s) de temps reel recue(s) sur $DPObsHours"
     return $points
 }
 
@@ -79,5 +88,6 @@ function Update-MeteoFrance([string]$path) {
     $added = Merge-Points $points (Get-DPClimPoints (Get-ResumeTime $points))
     $added += Merge-Points $points (Get-DPObsPoints)
     Save-Points $path $points
+    Write-CollectReport "Meteo-France" $points $added 75
     return $added
 }

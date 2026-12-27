@@ -26,8 +26,10 @@ const xAxis = { ticks: { color: COLOR.muted, maxTicksLimit: 14 }, grid: { color:
 const yAxis = (title, range = {}) =>
   ({ ticks: { color: COLOR.muted }, grid: { color: COLOR.grid }, title: { display: true, text: title, color: COLOR.muted }, ...range });
 
-function tooltipLabel({ dataset, parsed }){
-  if (parsed.y === null) return null;
+// Une tranche sans mesure n'a pas de ligne dans l'infobulle. Selon le graphique, Chart.js donne null, undefined ou NaN.
+export const hasValue = ({ parsed }) => Number.isFinite(parsed.y);
+
+export function tooltipLabel({ dataset, parsed }){
   const value = dataset.signed ? signed(parsed.y) : parsed.y.toFixed(dataset.unit === UNITS.heat ? 0 : 1);
   return `${dataset.label}: ${value}${dataset.unit ?? UNITS.temp}`;
 }
@@ -40,7 +42,7 @@ function draw(id, { labels, datasets, scales, title }){
     options: {
       responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
       scales: { x: xAxis, ...scales },
-      plugins: { legend: { labels: { color: COLOR.text } }, tooltip: { callbacks: { title, label: tooltipLabel } } }
+      plugins: { legend: { labels: { color: COLOR.text } }, tooltip: { filter: hasValue, callbacks: { title, label: tooltipLabel } } }
     }
   });
 }

@@ -60,6 +60,7 @@ function Get-NetatmoPoints([int]$since) {
     $cursor = [int]([Math]::Floor($since / $NetatmoStep) * $NetatmoStep)
     $until = Get-UnixTime
     $points = @{}
+    Write-Log "[Netatmo] collecte depuis le $(Format-LocalTime $cursor)"
     while ($cursor -lt $until) {
         $response = Invoke-RestMethod -Uri "$NetatmoApi/api/getmeasure" -Headers (Get-NetatmoHeaders) -Body @{
             device_id  = $Global:Config.netatmo_device_id
@@ -78,6 +79,7 @@ function Get-NetatmoPoints([int]$since) {
             $v = $entry.Value
             $points[$entry.Name] = @{ t_int = $v[0]; sp_temp = $v[1]; boiler_on = $v[2]; boiler_off = $v[3] }
         }
+        Write-Log "[Netatmo] $($entries.Count) releve(s) recu(s) a partir du $(Format-LocalTime $cursor)"
         if ($entries.Count -lt $NetatmoPageSize) { break }
         $cursor = ($entries | ForEach-Object { [int]$_.Name } | Measure-Object -Maximum).Maximum + $NetatmoStep
     }
@@ -88,5 +90,6 @@ function Update-Netatmo([string]$path) {
     $points = Get-Points $path
     $added = Merge-Points $points (Get-NetatmoPoints (Get-ResumeTime $points))
     Save-Points $path $points
+    Write-CollectReport "Netatmo" $points $added 40
     return $added
 }

@@ -41,11 +41,15 @@ try {
 
     # Sauvegarde : 1796083200 = 01/12/2026 00:00 UTC, un mois different de 1000
     Remove-Item $CacheDir -Recurse
-    $backup = Join-Path $Root "sauvegarde"
+    $backup = Join-Path $Root "In&Out"      # le "&" est permis dans un nom d'appli Dropbox
     Update-Config ([PSCustomObject]@{ backup_dir = $backup })
     $november = "1796079600"; $december = "1796083200"
     $stock = @{ $november = [ordered]@{ t_int = 19.5 }; $december = [ordered]@{ t_int = 20.1 } }
     Save-Points "netatmo" $stock $stock.Keys
+    Sync-Backup
+    Assert-Equal (Test-Path $backup) $false "un dossier choisi mais absent n'est pas cree"
+    Assert-Equal ((Get-Status "sauvegarde").StartsWith("dossier introuvable")) $true "un dossier absent est signale"
+    New-Item -ItemType Directory $backup | Out-Null
     Sync-Backup
     Assert-Equal ((Get-MonthFiles "$backup\mesures\netatmo").Name -join ",") "2026-11.json,2026-12.json" "un fichier par mois est sauvegarde"
     $bytes = [IO.File]::ReadAllBytes("$backup\mesures\netatmo\2026-12.json")
@@ -112,6 +116,31 @@ try {
     $reloaded = Get-Config
     Assert-Equal $reloaded.netatmo_refresh_token "renouvele" "les jetons renouveles par l'autre processus sont gardes"
     Assert-Equal $reloaded.home_name "Toujours moi" "la modification faite en attendant est gardee"
+
+    # Un faux Netatmo repond 503 une fois, puis normalement
+    Remove-Item $ready
+    $NetatmoApi = "http://localhost:8099"
+    $NetatmoRetryDelays = , 0
+    $job = Start-Job -ArgumentList $NetatmoApi, $ready {
+        param($url, $ready)
+        $listener = New-Object Net.HttpListener
+        $listener.Prefixes.Add("$url/")
+        $listener.Start()
+        New-Item -ItemType File $ready | Out-Null
+        foreach ($status in 503, 200, 503, 503) {
+            $response = $listener.GetContext().Response
+            $response.StatusCode = $status
+            $bytes = [Text.Encoding]::UTF8.GetBytes('{"body":"ok"}')
+            $response.OutputStream.Write($bytes, 0, $bytes.Length)
+            $response.Close()
+        }
+        $listener.Stop()
+    }
+    while (-not (Test-Path $ready) -and $job.State -in "NotStarted", "Running") { Start-Sleep -Milliseconds 50 }
+    Assert-Equal (Invoke-Netatmo "essai" @{}).body "ok" "une panne passagere de Netatmo est rattrapee"
+    $failed = try { Invoke-Netatmo "essai" @{} | Out-Null; $false } catch { $true }
+    Assert-Equal $failed $true "une panne qui dure est signalee"
+    $job | Wait-Job | Remove-Job
 
     $log = Join-Path $Root "essai.log"
     [IO.File]::WriteAllLines($log, [string[]](1..2500))

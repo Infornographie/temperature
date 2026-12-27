@@ -76,6 +76,12 @@ function Sync-Backup {
                 Set-Status "sauvegarde" "Dropbox introuvable"
                 return Write-Log "[Sauvegarde] Dropbox introuvable : renseigne un dossier dans la configuration"
             }
+            # Un dossier choisi n'est jamais cree : s'il manque, Dropbox ne le synchronise pas sur ce PC, et le
+            # recreer ferait un doublon en conflit.
+            if ($Global:Config.backup_dir -and -not [IO.Directory]::Exists($backupDir)) {
+                Set-Status "sauvegarde" "dossier introuvable"
+                return Write-Log "ERREUR [Sauvegarde] dossier introuvable sur ce PC : $backupDir"
+            }
             $restored = Sync-Sources $backupDir
             if (Test-Path (Join-Path $backupDir "mesures")) { Save-MonthlyArchive $backupDir }
             Export-Home $backupDir

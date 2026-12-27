@@ -17,8 +17,8 @@ $powershell = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" `
     -Argument "--headless `"$powershell`" -NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\collecte.ps1`""
 
-# Dix minutes apres l'heure ronde, le releve Meteo-France de l'heure est publie.
-$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date.AddMinutes(10) -RepetitionInterval (New-TimeSpan -Hours 1)
+# A la minute 23, le releve Meteo-France de l'heure est publie, et Netatmo est moins sollicite qu'aux minutes rondes.
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date.AddMinutes(23) -RepetitionInterval (New-TimeSpan -Hours 1)
 
 # PC eteint ou en veille : le passage manque est rattrape au retour.
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailable -MultipleInstances IgnoreNew `

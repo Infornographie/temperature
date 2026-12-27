@@ -60,6 +60,7 @@ button:disabled{opacity:0.5;cursor:default}
 .finding{margin:0 0 1em 0}
 
 .chart-wrap{height:340px}
+.chart-wrap.large{height:440px}
 .chart-wrap.small{height:260px}
 .chart-wrap.tiny{height:180px}
 .legend-note{font-size:0.8em;color:var(--muted);margin-top:0.6em}

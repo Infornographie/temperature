@@ -21,6 +21,12 @@ export const previousBars = (label, data, color, format) => bars(`${label} (avan
 export const valueAxis = (title, options = {}) =>
   ({ ticks: { color: COLOR.muted, maxTicksLimit: 9, includeBounds: false }, grid: { color: COLOR.grid }, title: { display: true, text: title, color: COLOR.muted }, ...options });
 
+// Bande horizontale du graphique, graduée à droite. Les bandes se partagent la hauteur selon leur poids, de haut en bas.
+export const bandAxis = (title, { weight, shown, ...options }) => valueAxis(title, {
+  position: 'right', stack: 'bands', stackWeight: weight, beginAtZero: true, grid: { display: false }, border: { display: false },
+  title: { display: shown, text: title, color: COLOR.muted }, ticks: { display: shown, color: COLOR.muted, maxTicksLimit: 4, autoSkip: false }, ...options
+});
+
 // Axe du temps : seules les tranches qui portent un repère ont une graduation.
 const slotAxis = marks => ({
   ticks: { color: COLOR.muted, autoSkip: false, maxRotation: 0, callback: i => marks[i] },
@@ -52,10 +58,10 @@ export function draw(id, { type = 'line', datasets, scales, title, legend = data
 
 // Graphique dont l'axe horizontal suit les tranches d'une période. Les données de la période d'avant,
 // parfois plus longue d'un jour ou deux, sont coupées à la même longueur.
-export function drawSlots(id, slots, { datasets, y }){
+export function drawSlots(id, slots, { datasets, y, bands = {} }){
   const fitted = datasets.map(d => ({ ...d, data: d.data.slice(0, slots.marks.length) }));
   draw(id, {
-    datasets: fitted, scales: { x: { ...slotAxis(slots.marks), type: 'category', labels: slots.names }, y },
+    datasets: fitted, scales: { x: { ...slotAxis(slots.marks), type: 'category', labels: slots.names }, y, ...bands },
     title: items => items.length ? slots.names[items[0].dataIndex] : ''
   });
 }

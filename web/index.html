@@ -74,13 +74,18 @@
   </div>
 
   <div class="panel">
-    <h2>Températures</h2>
-    <div class="chart-wrap"><canvas id="chart-temp"></canvas></div>
+    <h2>Températures, chauffage et pluie</h2>
+    <div class="chart-wrap large"><canvas id="chart-main"></canvas></div>
   </div>
 
   <div class="panel" id="panel-heat">
-    <h2>Chauffage <span>— temps pendant lequel le thermostat demande de la chaleur</span></h2>
+    <h2>Total de chauffage <span>— temps pendant lequel le thermostat demande de la chaleur</span></h2>
     <div class="chart-wrap small"><canvas id="chart-heat"></canvas></div>
+  </div>
+
+  <div class="panel" id="panel-rain">
+    <h2>Total de pluie</h2>
+    <div class="chart-wrap tiny"><canvas id="chart-rain"></canvas></div>
   </div>
 
   <div class="panel" id="panel-similar-winter">
@@ -95,11 +100,6 @@
     <p class="finding" id="similar-summer-text"></p>
     <div class="chart-wrap"><canvas id="chart-similar-summer"></canvas></div>
     <div class="legend-note">Un point plus bas que ses voisins gris est un jour où le logement est resté plus frais que d'habitude pour la même chaleur : c'est l'effet que tu cherches avec tes protections.</div>
-  </div>
-
-  <div class="panel">
-    <h2>Pluie</h2>
-    <div class="chart-wrap tiny"><canvas id="chart-rain"></canvas></div>
   </div>
 
   <div class="panel" id="panel-hourly">

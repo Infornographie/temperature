@@ -21,7 +21,7 @@ serveur tiers, à part les appels aux APIs officielles, et la copie dans ton Dro
 - Récupération automatique via les APIs officielles Netatmo et Météo-France (DPClim + DPObs)
 - Cache local incrémental — pas de retéléchargement à chaque ouverture
 - Navigation Jour / Semaine / Mois / Année, avec comparaison à la période précédente, au même stade
-- Températures intérieure, extérieure et consigne ; heures de chauffe et pluie, chacune dans son graphique
+- Températures, consigne, chauffage et pluie dans un même graphique ; totaux par jour ou par mois
 - Comparaison à météo semblable : heures de chauffe selon le froid, chaleur intérieure selon la chaleur dehors
 - Vitesse à laquelle le logement se réchauffe le jour et refroidit la nuit, hors chauffe (°C/h)
 - Journée type, et moyennes jour / nuit selon le vrai lever/coucher du soleil du lieu

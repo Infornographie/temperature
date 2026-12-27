@@ -8,7 +8,7 @@ import { measuredSpan, previousPeriod, summarize } from './summary.js';
 import { periodScales } from './scales.js';
 import { duration, degrees } from './formats.js';
 import { COLOR } from './chart.js';
-import { drawGap, drawHeating, drawHourlyProfile, drawRain, drawRates, drawSimilarDays, drawTemperatures } from './charts.js';
+import { drawGap, drawHeating, drawHourlyProfile, drawMain, drawRain, drawRates, drawSimilarDays } from './charts.js';
 import { showCoverage, showDayNight, showEpisodes, showSimilarSummer, showSimilarWinter, showStats } from './panels.js';
 
 const WATCH_INTERVAL = 5 * 60 * 1000;   // la collecte automatique passe toutes les heures
@@ -107,8 +107,7 @@ function render(){
 
   showStats({ now, before: view.previous && summarize(view.previous.selection), period, episodes: view.episodes });
   showCoverage({ period, span: measuredSpan(measures), wantsComparison, previous: view.previous });
-  drawTemperatures(view);
-  drawRain(view);
+  drawMain(view);
   drawRates(view);
   drawGap(view);
   showDayNight(view.selection);
@@ -118,7 +117,11 @@ function render(){
   // Un graphique se dessine à la taille de son panneau : l'afficher d'abord.
   const showIf = (id, shown, fill) => { $(id).hidden = !shown; if (shown) fill(); };
   const shownDays = days.filter(d => isShown(d.date));
-  showIf('panel-heat', now.heatingOn, () => drawHeating(view));
+  // Le graphique principal montre déjà chauffage et pluie. Leurs totaux n'ajoutent rien un jour ou un mois,
+  // où les tranches sont presque les mêmes, sauf pour comparer.
+  const totals = periodType === 'week' || periodType === 'year' || view.previous;
+  showIf('panel-heat', now.heatingOn && totals, () => drawHeating(view));
+  showIf('panel-rain', totals, () => drawRain(view));
   showIf('panel-hourly', periodType !== 'day', () => drawHourlyProfile(view));
   showIf('panel-similar-winter', shownDays.some(d => d.heatHours !== null), () => {
     showSimilarWinter(compareSimilarDays(days, isShown, 'outdoorMean', 'heatHours'));

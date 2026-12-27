@@ -19,6 +19,8 @@ Tous les fichiers sont en JSON, UTF-8 sans BOM, sur une seule ligne. Aucune clé
 - `backup_dir`, dans la configuration, le remplace par un dossier au choix.
 - Une appli Dropbox limitée à son propre dossier ne voit que `Applications/<nom de l'appli>`
   (`Apps/<nom de l'appli>` en anglais). Il suffit alors de pointer `backup_dir` vers ce dossier.
+- Le dossier choisi doit déjà exister sur le PC : le programme ne le crée pas. S'il est visible en ligne mais
+  pas sur le PC, il faut le cocher dans la synchronisation sélective de Dropbox.
 
 ## Mesures
 

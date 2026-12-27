@@ -2,8 +2,6 @@
 # Export et import sont la meme operation : chaque mois est fusionne, puis ecrit des deux cotes.
 # Rien n'est jamais supprime, et aucun autre dossier de Dropbox n'est lu ni parcouru.
 
-$BackupStatus = @{ text = "pas encore faite" }
-
 function Get-DropboxDir {
     foreach ($base in $env:LOCALAPPDATA, $env:APPDATA) {
         $info = Join-Path $base "Dropbox\info.json"
@@ -58,27 +56,40 @@ function Export-Home([string]$backupDir) {
     if (-not (Test-Path $path) -or (Read-Text $path) -cne $text) { Write-Text $path $text }
 }
 
+function Sync-Sources([string]$backupDir) {
+    $restored = 0
+    foreach ($source in $Sources) {
+        $localDir = Join-Path $CacheDir $source
+        $remoteDir = Join-Path $backupDir "mesures\$source"
+        $months = @(Get-MonthFiles $localDir) + @(Get-MonthFiles $remoteDir) | ForEach-Object { $_.Name } | Sort-Object -Unique
+        foreach ($month in $months) { $restored += Sync-MonthFile (Join-Path $localDir $month) (Join-Path $remoteDir $month) }
+    }
+    return $restored
+}
+
 function Sync-Backup {
     # Un echec est signale sans jamais bloquer la collecte : la synchronisation suivante rattrapera.
     try {
-        $backupDir = Get-BackupDir
-        if (-not $backupDir) {
-            $BackupStatus.text = "Dropbox introuvable"
-            return Write-Log "[Sauvegarde] Dropbox introuvable : renseigne un dossier dans la configuration"
+        Invoke-Exclusive {
+            $backupDir = Get-BackupDir
+            if (-not $backupDir) {
+                Set-Status "sauvegarde" "Dropbox introuvable"
+                return Write-Log "[Sauvegarde] Dropbox introuvable : renseigne un dossier dans la configuration"
+            }
+            # Un dossier choisi n'est jamais cree : s'il manque, Dropbox ne le synchronise pas sur ce PC, et le
+            # recreer ferait un doublon en conflit.
+            if ($Global:Config.backup_dir -and -not [IO.Directory]::Exists($backupDir)) {
+                Set-Status "sauvegarde" "dossier introuvable"
+                return Write-Log "ERREUR [Sauvegarde] dossier introuvable sur ce PC : $backupDir"
+            }
+            $restored = Sync-Sources $backupDir
+            if (Test-Path (Join-Path $backupDir "mesures")) { Save-MonthlyArchive $backupDir }
+            Export-Home $backupDir
+            Set-Status "sauvegarde" $StatusOk
+            Write-Log "[Sauvegarde] a jour dans $backupDir$(if ($restored) { ", $restored mesure(s) restauree(s)" })"
         }
-        $restored = 0
-        foreach ($source in $Sources) {
-            $localDir = Join-Path $CacheDir $source
-            $remoteDir = Join-Path $backupDir "mesures\$source"
-            $months = @(Get-MonthFiles $localDir) + @(Get-MonthFiles $remoteDir) | ForEach-Object { $_.Name } | Sort-Object -Unique
-            foreach ($month in $months) { $restored += Sync-MonthFile (Join-Path $localDir $month) (Join-Path $remoteDir $month) }
-        }
-        if (Test-Path (Join-Path $backupDir "mesures")) { Save-MonthlyArchive $backupDir }
-        Export-Home $backupDir
-        $BackupStatus.text = "{0} jour {0} {1}" -f [char]0xE0, (Get-Date -Format 'HH:mm')
-        Write-Log "[Sauvegarde] a jour dans $backupDir$(if ($restored) { ", $restored mesure(s) restauree(s)" })"
     } catch {
-        $BackupStatus.text = "en {0}chec" -f [char]0xE9
         Write-Log "ERREUR [Sauvegarde] $($_.Exception.Message)"
+        Set-Status "sauvegarde" $StatusFailed
     }
 }

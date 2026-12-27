@@ -84,10 +84,23 @@ Double-clique `lancer.bat`, clique **Rafraîchir** pour aller chercher les nouve
 (seuls les points manquants depuis la dernière fois sont redemandés), navigue par période avec
 les onglets Jour/Semaine/Mois/Année.
 
+### Collecte automatique
+
+Pour ne plus avoir à cliquer, installe la tâche Windows, une seule fois et sans droits d'administrateur :
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File tache.ps1
+```
+
+Elle collecte et sauvegarde les mesures toutes les heures, sans fenêtre, que le programme soit ouvert ou
+non. Si le PC est éteint, elle rattrape le retard à son retour. Le résultat s'affiche en haut du dashboard
+et le détail est dans `cache\collecte.log`. Ajoute `-Remove` à la commande pour la retirer, et relance-la si
+tu déplaces le dossier du programme.
+
 ## Sauvegarde
 
 Si Dropbox est installé, les mesures sont copiées dans `Dropbox\Temperature` au démarrage et après
-chaque rafraîchissement. Sur un nouveau PC, elles reviennent toutes seules au premier lancement. Un
+chaque collecte. Sur un nouveau PC, elles reviennent toutes seules au premier lancement. Un
 autre dossier peut être choisi dans la configuration. Les clés ne sont jamais copiées.
 
 Le format et la restauration sont décrits dans [docs/SAUVEGARDE.md](docs/SAUVEGARDE.md).
@@ -101,7 +114,13 @@ L'appli du dossier [android](android/README.md) lit cette sauvegarde pour suivre
 ```
 lancer.bat               ← à utiliser pour démarrer
 start.ps1                ← démarre le serveur local
+collecte.ps1             ← collecte et sauvegarde sans fenêtre
+tache.ps1                ← installe ou retire la collecte toutes les heures
+server/Load.ps1          ← charge ce qui est commun au serveur et à la collecte
 server/Files.ps1         ← lecture et écriture sûre des fichiers
+server/Log.ps1           ← messages du terminal et journal
+server/Lock.ps1          ← un seul processus touche aux données à la fois
+server/Status.ps1        ← dernier résultat de la collecte et de la sauvegarde
 server/Config.ps1        ← configuration locale
 server/Store.ps1         ← stockage et fusion des mesures
 server/Backup.ps1        ← synchronisation avec Dropbox

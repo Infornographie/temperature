@@ -3,7 +3,20 @@
 $NetatmoApi = "https://api.netatmo.com"
 $NetatmoStep = 1800
 $NetatmoPageSize = 1024
+$NetatmoRetryDelays = 5, 20      # secondes
 $NetatmoLogin = @{ state = $null }
+
+function Invoke-Netatmo([string]$path, [hashtable]$options) {
+    # Netatmo repond parfois "503 indisponible" pendant quelques secondes : on reessaie avant d'abandonner.
+    for ($attempt = 0; ; $attempt++) {
+        try { return Invoke-RestMethod -Uri "$NetatmoApi/$path" @options } catch {
+            $status = [int]$_.Exception.Response.StatusCode
+            if ($status -lt 500 -or $attempt -ge $NetatmoRetryDelays.Count) { throw }
+            Write-Log "[Netatmo] service indisponible ($status), nouvel essai dans $($NetatmoRetryDelays[$attempt]) s"
+            Start-Sleep -Seconds $NetatmoRetryDelays[$attempt]
+        }
+    }
+}
 
 function Get-NetatmoLoginUrl {
     $NetatmoLogin.state = [guid]::NewGuid().ToString("N")
@@ -14,10 +27,10 @@ function Get-NetatmoLoginUrl {
 function Request-NetatmoToken([hashtable]$grant) {
     # Netatmo renouvelle les deux jetons a chaque appel : les deux sont enregistres aussitot.
     $config = $Global:Config
-    $response = Invoke-RestMethod -Uri "$NetatmoApi/oauth2/token" -Method Post -Body ($grant + @{
+    $response = Invoke-Netatmo "oauth2/token" @{ Method = "Post"; Body = $grant + @{
         client_id     = $config.netatmo_client_id
         client_secret = $config.netatmo_client_secret
-    })
+    } }
     $config.netatmo_access_token = $response.access_token
     $config.netatmo_refresh_token = $response.refresh_token
     $config.netatmo_token_expires = (Get-UnixTime) + $response.expires_in
@@ -29,8 +42,10 @@ function Complete-NetatmoLogin([string]$code, [string]$state) {
         throw "Connexion Netatmo refusee ou perimee, relance-la depuis le tableau de bord."
     }
     $NetatmoLogin.state = $null
-    Request-NetatmoToken @{
-        grant_type = "authorization_code"; code = $code; redirect_uri = $RedirectUri; scope = "read_thermostat"
+    Invoke-Exclusive {
+        Request-NetatmoToken @{
+            grant_type = "authorization_code"; code = $code; redirect_uri = $RedirectUri; scope = "read_thermostat"
+        }
     }
 }
 
@@ -46,7 +61,7 @@ function Get-NetatmoHeaders {
 function Initialize-NetatmoDevice {
     $config = $Global:Config
     if ($config.netatmo_device_id -and $config.netatmo_module_id) { return }
-    $response = Invoke-RestMethod -Uri "$NetatmoApi/api/getthermostatsdata" -Headers (Get-NetatmoHeaders)
+    $response = Invoke-Netatmo "api/getthermostatsdata" @{ Headers = Get-NetatmoHeaders }
     $device = $response.body.devices[0]
     $config.netatmo_device_id = $device._id
     $config.netatmo_module_id = $device.modules[0]._id
@@ -62,7 +77,7 @@ function Get-NetatmoPoints([int]$since) {
     $points = @{}
     Write-Log "[Netatmo] collecte depuis le $(Format-LocalTime $cursor)"
     while ($cursor -lt $until) {
-        $response = Invoke-RestMethod -Uri "$NetatmoApi/api/getmeasure" -Headers (Get-NetatmoHeaders) -Body @{
+        $response = Invoke-Netatmo "api/getmeasure" @{ Headers = Get-NetatmoHeaders; Body = @{
             device_id  = $Global:Config.netatmo_device_id
             module_id  = $Global:Config.netatmo_module_id
             scale      = "30min"
@@ -72,7 +87,7 @@ function Get-NetatmoPoints([int]$since) {
             limit      = $NetatmoPageSize
             optimize   = "false"
             real_time  = "true"
-        }
+        } }
         # Sans aucune mesure, "body" est un tableau vide et non un objet.
         $entries = @($response.body.PSObject.Properties | Where-Object { $_.Name -match '^\d+$' })
         foreach ($entry in $entries) {
@@ -87,10 +102,12 @@ function Get-NetatmoPoints([int]$since) {
 }
 
 function Update-Netatmo {
-    $points = Get-Points "netatmo"
-    $new = Get-NetatmoPoints (Get-ResumeTime $points)
-    $added = Merge-Points $points $new
-    Save-Points "netatmo" $points $new.Keys
-    Write-CollectReport "Netatmo" $points $added 40
-    return $added
+    Invoke-Exclusive {
+        $points = Get-Points "netatmo"
+        $new = Get-NetatmoPoints (Get-ResumeTime $points)
+        $added = Merge-Points $points $new
+        Save-Points "netatmo" $points $new.Keys
+        Write-CollectReport "Netatmo" $points $added 40
+        return $added
+    }
 }

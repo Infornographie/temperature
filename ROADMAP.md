@@ -4,8 +4,7 @@
 
 1. ~~Fiabiliser les calculs et découper le code~~
 2. ~~Sauvegarde Dropbox~~ ([format](docs/SAUVEGARDE.md))
-3. **Collecte sans clic** : tâche planifiée Windows à l'ouverture de session puis toutes les heures. Relire
-   les jetons Netatmo avant chaque appel, car la tâche et le programme ouvert les renouvellent tous deux.
+3. ~~Collecte sans clic, toutes les heures~~
 4. **Visualisations utiles**
    - Hiver : consigne affichée à côté de la température, heures de chauffe par jour, degrés-jours,
      heures de chauffe selon la température extérieure.
@@ -25,6 +24,8 @@
   rien. À remplacer par la vitesse de chauffe le jour et de refroidissement la nuit, avec l'étape 4.
 - **Chart.js vient d'un CDN** : sans Internet, pas de graphiques. À embarquer dans le dépôt.
 - **Clés en clair** dans `config.json` : acceptable en local, à revoir si le programme est distribué.
+- **Page déjà ouverte** : elle ne voit les mesures de la collecte automatique qu'après « Recharger depuis le
+  cache local ». À rendre automatique avec l'étape 4.
 - **Écriture d'un seul côté** : la sauvegarde suppose un seul PC. Deux PC qui collectent en même temps
   peuvent créer des copies en conflit dans Dropbox, que le programme ignore.
 - **Calculs en double** : l'appli Android refait en Kotlin une partie des calculs de `web/js`. À vérifier des deux

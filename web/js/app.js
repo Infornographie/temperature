@@ -31,6 +31,7 @@ function applyConfig(next){
   $('home-name').textContent = document.title = config.home_name;
   $('st-netatmo').textContent = config.netatmo_connected ? 'connecté' : 'non connecté';
   $('st-meteo').textContent = config.meteofrance_configured ? 'configuré' : 'non configuré';
+  $('st-collect').textContent = config.collect_status;
   $('st-backup').textContent = config.backup_status;
   for (const input of document.querySelectorAll('[data-config]')) input.value = config[input.dataset.config] ?? '';
 }
